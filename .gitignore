@@ -1,0 +1,33 @@
+# Locally unpacked release dependencies and generated build output
+/bundle/
+/work/
+/distribution/
+/build/
+/dist/
+/XRabbids-0.1.0-Setup.exe
+/XRabbids-0.1.0-Package.zip
+/XRabbids-0.1.0-Source.zip
+/SHA256SUMS.txt
+
+# User-supplied game files and keys
+*.nsp
+*.xci
+*.nsz
+*.xcz
+*.nca
+*.nso
+*.nro
+prod.keys
+title.keys
+
+# User data and generated game artifacts
+/user-assets/
+/user-data/
+/saves/
+/shader_cache/
+/pipeline_cache/
+/guest/
+
+# Local RenderDoc captures and logs
+*.rdc
+*.log

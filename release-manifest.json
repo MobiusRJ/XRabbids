@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "product": "XRabbids",
+  "release_version": "0.1.0",
+  "release_status": "release",
+  "release_base": "0.1.0-beta.2",
+  "user_validated_on_base": [
+    "setup",
+    "NSP import",
+    "icons",
+    "30/60 FPS selector"
+  ],
+  "project_license": "MIT",
+  "project_license_scope": "original XRabbids contributions only when no other rights holder or license is identified; no rights to the game or third-party material",
+  "game": "Mario + Rabbids Kingdom Battle",
+  "original_game_version": "1.9.589692",
+  "platform": "Windows x86-64",
+  "setup_executable": "XRabbids-0.1.0-Setup.exe",
+  "setup_sha256": "f86b18d8e6eb936bfe81576d9a3c1b1ea896de49ea58154d34a94cb569fe02c5",
+  "graphics_defaults": {
+    "TOTK_XR_VOLUME_CPU_DELTA": "1",
+    "TOTK_VK_NO_HOST_IMPORT": "1"
+  },
+  "custom_controller_glyphs": "deferred; original Nintendo glyphs only",
+  "public_game_art_included": false
+}

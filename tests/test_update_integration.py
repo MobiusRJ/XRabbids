@@ -1,0 +1,130 @@
+"""Exercise the real runner and publication code with synthetic artifacts only."""
+import json
+import os
+import struct
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from installer import state, transaction, xr_steps
+from installer.runner import Context, run_steps
+
+
+class Reporter:
+    def elapsed(self): return 0
+    def emit(self, *a, **kw): pass
+    def step(self, *a, **kw): pass
+    def log(self, *a, **kw): pass
+    def progress(self, *a, **kw): pass
+    def error(self, *a, **kw): pass
+
+
+class SyntheticCompile(xr_steps.Compile):
+    def key(self, ctx): return 'synthetic-compile-v2'
+    def current(self, ctx, record):
+        exe=ctx.dest/'app/XRabbids.exe'; index=ctx.dest/'app/romfs-index.bin'
+        return exe.is_file() and index.is_file() and xr_steps.digest(exe)==record.get('sha256') and xr_steps.digest(index)==record.get('index_sha256')
+    def run(self, ctx):
+        build=xr_steps.app(ctx); build.mkdir(parents=True, exist_ok=True)
+        exe=build/'XRabbids.exe'; index=build/'romfs-index.bin'
+        exe.write_bytes(b'new synthetic executable')
+        index.write_bytes(b'new synthetic index')
+        transaction.replace_files(ctx.dest, [(exe, Path('app/XRabbids.exe')), (index, Path('app/romfs-index.bin'))])
+        return {'sha256': xr_steps.digest(exe), 'index_sha256': xr_steps.digest(index)}
+
+
+class SyntheticPrepare(xr_steps.Prepare):
+    def key(self, ctx):
+        ctx.shader_key = 'synthetic-shader-contract'
+        ctx.shader_devices = [{'vendor': 1, 'device': 2, 'pipeline_uuid': '03'*16}]
+        return 'synthetic-prepare-v3-' + ctx.keys['compile']
+
+
+class Integration(unittest.TestCase):
+    def test_real_compile_plan_fingerprints_installer_scripts(self):
+        class CompilePlanOnly(xr_steps.Compile):
+            def current(self, ctx, record):
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            layout = types.SimpleNamespace(release='0.1.0-beta.2')
+            old = state.empty(layout.release)
+            old['steps']['compile'] = {'key': 'previous-build'}
+            ctx = Context(layout, dest, dest/'work', Reporter(), None, state=old)
+            ctx.steps = [xr_steps.Extract(), xr_steps.Lift(), CompilePlanOnly()]
+            ctx.plan()
+            self.assertTrue(ctx.will_run('compile'))
+            self.assertEqual(len(ctx.keys['compile']), 64)
+
+    def test_update_failure_resume_and_repair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp); release=base/'release'; dest=base/'installation'
+            for folder in ('bundle/python','bundle/shader-tool','bundle/dotnet','bundle/licenses','bundle/bin','reference-tools'):
+                (release/folder).mkdir(parents=True,exist_ok=True)
+            (release/'bundle/shader-tool/totk_xlate.id').write_text('synthetic')
+            (release/'bundle/python/python.exe').write_bytes(b'python')
+            (release/'bundle/bin/SDL3.dll').write_bytes(b'dll')
+            (release/'bundle/bin/xrabbids-game-launcher.exe').write_bytes(b'launcher')
+            (release/'run_game.py').write_text('synthetic launcher')
+            src=release/'source'; up=src/'totk-pc-recomp-0.5.1'
+            licenses=['LICENSE','tools/vendor/ryujinx/LICENSE.txt','tools/xlate/LICENSE',
+                      'runtime/third_party/imgui/LICENSE.txt','runtime/third_party/FidelityFX/LICENSE.txt',
+                      'runtime/ui/fonts/LICENSE-Roboto.txt','tools/vendor/ryujinx/src/Spv.Generator/LICENSE']
+            for name in licenses:
+                p=up/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('license')
+            for name in ('TOTK-0.5.2-LICENSE.txt','NXNative-LICENSE.txt'):(release/name).write_text('license')
+            for name,value in {'app/XRabbids.exe':b'old executable','app/romfs-index.bin':b'old index',
+                               'profile/save':b'save','app/totk.ini':b'config','mods/test/romfs/file':b'mod',
+                               'dlc/content':b'dlc','cache/pipeline-cache.bin':b'old pipeline'}.items():
+                p=dest/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(value)
+            (dest/'work').mkdir(); (dest/'romfs-cache').mkdir()
+            old=state.empty('alpha.1');state.save(dest,old)
+            seeds=types.SimpleNamespace(write_seeds=lambda *args,**kwargs:{'programs':1,'variants':1})
+            def pack(path, **kwargs):
+                (path/'shader-cache.pack').write_bytes(b'prepared pack');return 1,1,0,13
+            packer=types.SimpleNamespace(pack=pack)
+            prepare_calls = []
+            def fake_run(ctx, step, command, cwd=None, env=None):
+                prepare_calls.append(step)
+                cache=Path(env['TOTK_PIPELINE_CACHE']).parent
+                (cache/'shader-prepared.bin').write_bytes(b'p'*24)
+                (cache/'pipeline-cache.bin').write_bytes(struct.pack('<IIII16s',32,1,1,2,b'\x03'*16)+b'v'*32)
+            def context():return Context(types.SimpleNamespace(release='alpha.2'),dest,dest/'work',Reporter(),types.SimpleNamespace(base=None,update=None),state=state.load(dest))
+            real_replace=os.replace;failed=[False]
+            def interrupted(source,target):
+                if str(source).endswith('XRabbids.exe.xr-new') and not failed[0]:
+                    failed[0]=True;raise OSError('simulated failure while publishing')
+                return real_replace(source,target)
+            patches=(patch.object(xr_steps,'ROOT',release),patch.object(xr_steps,'SRC',src),
+                     patch.object(xr_steps,'run',fake_run),patch.dict('sys.modules',{'prepare_shaders':seeds,'pack_shader_cache':packer}))
+            with patches[0],patches[1],patches[2],patches[3]:
+                with patch.object(transaction.os,'replace',interrupted):
+                    self.assertEqual(run_steps([SyntheticCompile(),SyntheticPrepare()],context()),'failed')
+                self.assertTrue(failed[0]);self.assertEqual((dest/'app/XRabbids.exe').read_bytes(),b'old executable')
+                self.assertEqual((dest/'cache/pipeline-cache.bin').read_bytes(),b'old pipeline')
+                self.assertEqual(run_steps([SyntheticCompile(),SyntheticPrepare()],context()),'ok')
+                self.assertEqual((dest/'app/XRabbids.exe').read_bytes(),b'new synthetic executable')
+                for name,value in {'profile/save':b'save','app/totk.ini':b'config','mods/test/romfs/file':b'mod','dlc/content':b'dlc'}.items():
+                    self.assertEqual((dest/name).read_bytes(),value)
+                # An absent managed DLL must cause Prepare to run, even on the same release.
+                (dest/'app/SDL3.dll').unlink()
+                previous_calls = len(prepare_calls)
+                before = (dest/'cache/pipeline-cache.bin').stat().st_mtime_ns
+                self.assertEqual(run_steps([SyntheticCompile(),SyntheticPrepare()],context()),'ok')
+                self.assertEqual((dest/'app/SDL3.dll').read_bytes(),b'dll')
+                self.assertEqual(len(prepare_calls), previous_calls)
+                self.assertEqual((dest/'cache/pipeline-cache.bin').stat().st_mtime_ns,before)
+                current = context()
+                self.assertEqual(run_steps([SyntheticCompile(),SyntheticPrepare()],current),'ok')
+                self.assertFalse(current.will_run('compile'))
+                self.assertFalse(current.will_run('prepare'))
+                class RuntimeUpdate(SyntheticCompile):
+                    def key(self, ctx): return 'synthetic-compile-v3'
+                self.assertEqual(run_steps([RuntimeUpdate(),SyntheticPrepare()],context()),'ok')
+                self.assertEqual(len(prepare_calls), previous_calls)
+                self.assertEqual((dest/'cache/pipeline-cache.bin').stat().st_mtime_ns,before)
+
+
+if __name__=='__main__': unittest.main()

@@ -1,0 +1,34 @@
+{
+  "id": "moria-kingdom-battle-1.9.589692",
+  "sdk_version": "4.4.0",
+  "exefs_sha256": {
+    "main": "319269b5d29ff8dc0bd0ca39b547799d041a74584e84804da2e4fc12534da4e2",
+    "main.npdm": "100775f74ee526e2148abc69e6921b9b9bc2f29f45d01d0c763b0465ffb488ad",
+    "rtld": "f9557d1e40f6d3a9649d2aaa896b22510538886e32aeb78dce4a6fc4ba6a2b8a",
+    "sdk": "ecc77a8571601d90fbfde6e29ff315373883a3b189c94d5262c89c3d453d4400",
+    "subsdk0": "80f0d0e5d0509dbe51416873f93c918b96510ac1dc6e4efff02c57d8970511bd"
+  },
+  "start_symbol": "_ZN2nn4init5StartEmmPFvvES2_",
+  "start_offset": 454064,
+  "start_size": 96,
+  "sdk_start_sha256": "553ae6d51fc51d3af752d32128ef5d59a3ae6cef3c8536f2f7c771420338daee",
+  "rtld_callback_offsets": [
+    5308,
+    1752
+  ],
+  "callback_order": [
+    "loader_ready",
+    "module_inits"
+  ],
+  "module_order_candidate": [
+    "main",
+    "subsdk0",
+    "sdk"
+  ],
+  "ctor_counts": {
+    "main": 5214,
+    "subsdk0": 5,
+    "sdk": 105
+  },
+  "module_order_validated": false
+}

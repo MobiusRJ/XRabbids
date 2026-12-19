@@ -1,0 +1,28 @@
+--- a/src/Ryujinx.Graphics.Shader/IGpuAccessor.cs
++++ b/src/Ryujinx.Graphics.Shader/IGpuAccessor.cs
+@@ -460,6 +460,9 @@
+             return TextureFormat.R8G8B8A8Unorm;
+         }
+ 
++        // A concrete format supplied by the backend for this storage image, or Unknown.
++        TextureFormat QueryKnownStorageImageFormat(int handle, int cbufSlot = -1) => TextureFormat.Unknown;
++
+         /// <summary>
+         /// Queries transform feedback enable state.
+         /// </summary>
+--- a/src/Ryujinx.Graphics.Shader/StructuredIr/ShaderProperties.cs
++++ b/src/Ryujinx.Graphics.Shader/StructuredIr/ShaderProperties.cs
+@@ -66,6 +66,13 @@
+ 
+         public static TextureFormat GetTextureFormat(IGpuAccessor gpuAccessor, int handle, int cbufSlot = -1)
+         {
++            // Vulkan still needs the correct numeric type for formatless storage images.
++            TextureFormat known = gpuAccessor.QueryKnownStorageImageFormat(handle, cbufSlot);
++            if (known != TextureFormat.Unknown)
++            {
++                return known;
++            }
++
+             // When the formatted load extension is supported, we don't need to
+             // specify a format, we can just declare it without a format and the GPU will handle it.
+             if (gpuAccessor.QueryHostSupportsImageLoadFormatted())

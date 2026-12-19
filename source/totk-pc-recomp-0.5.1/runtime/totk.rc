@@ -1,0 +1,33 @@
+/* XRabbids application manifest and project-owned fallback icon. During a local game install, the installer may replace
+   the icon resource with the Control NCA icon; that derived asset stays in the user's installation. */
+1 24 "totk.manifest"
+1 ICON "xrabbids.ico"
+
+1 VERSIONINFO
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0
+ FILEOS 0x00040004L
+ FILETYPE 0x00000001L
+ FILESUBTYPE 0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "XRabbids contributors\0"
+      VALUE "FileDescription", "XRabbids - Mario + Rabbids Kingdom Battle\0"
+      VALUE "FileVersion", "0.1.0\0"
+      VALUE "InternalName", "XRabbids\0"
+      VALUE "OriginalFilename", "XRabbids.exe\0"
+      VALUE "ProductName", "XRabbids\0"
+      VALUE "ProductVersion", "0.1.0\0"
+      VALUE "GameVersion", "1.9.589692\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
