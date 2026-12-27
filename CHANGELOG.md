@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Corrected the excessive color saturation seen in non-playable story scenes at 4K; the affected scene output now uses the corrected color path.
+- Improved gameplay performance and reduced noticeable stutters in the areas tested. Occasional frame drops may still occur; this is not a claim that all stutters are eliminated.
+- Added experimental Linux x86-64 AppImage and portable archive downloads on GitHub. The package passed CI build and packaging checks, but has not been tested by the maintainer on Linux, SteamOS, or Steam Deck.
+- Kept RecompLauncher distribution Windows-only; Linux packages are not offered through RecompLauncher.
+- Retained the internal-resolution selector through 4K and the safety cap of 100% 3D scale at 1440p and 4K.
+
 ## 0.2.1
 
 - Added native Snowdrop game resolution options for 1080p, 1440p and 4K. The performance overlay now reports the guest scene size.

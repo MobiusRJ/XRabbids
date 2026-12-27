@@ -308,8 +308,8 @@ def verify_stage(stage: Path, tool_root: Path) -> None:
     launcher_manifest = json.loads(launcher_manifest_path.read_text(encoding='utf-8'))
     for section in ('prepare', 'start'):
         programs = launcher_manifest.get(section, {}).get('program', [])
-        if 'XRabbids-RecompLauncher.sh' not in programs:
-            raise RuntimeError(f'Linux RecompLauncher {section} program is missing')
+        if 'XRabbids-RecompLauncher.cmd' not in programs or 'XRabbids-RecompLauncher.sh' in programs:
+            raise RuntimeError(f'Published RecompLauncher {section} program must be Windows-only')
     recomplauncher_script = stage / 'XRabbids-RecompLauncher.sh'
     if not recomplauncher_script.is_file() or not os.access(recomplauncher_script, os.X_OK):
         raise RuntimeError('Linux RecompLauncher wrapper is missing or not executable')

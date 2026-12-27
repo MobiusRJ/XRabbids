@@ -19,6 +19,10 @@ class InstallModes(unittest.TestCase):
     def test_recomplauncher_manifest_has_moria_ids_and_independent_dlc_inputs(self):
         manifest = json.loads((ROOT/'recomplauncher.json').read_text(encoding='utf-8'))
         inputs = {item['id']: item for item in manifest['inputs']}
+        for section in ('prepare', 'start'):
+            programs = manifest[section]['program']
+            self.assertIn('XRabbids-RecompLauncher.cmd', programs)
+            self.assertNotIn('XRabbids-RecompLauncher.sh', programs)
         self.assertEqual(inputs['game']['check']['ids'], ['010067300059A000'])
         self.assertEqual(inputs['update']['check']['ids'], ['010067300059A800'])
         for index in range(1,5):

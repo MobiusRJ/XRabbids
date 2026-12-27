@@ -69,7 +69,22 @@ def main(argv=None):
     ap.add_argument('--setup',type=pathlib.Path,help='compiled setup PE; defaults to <output-dir>/<setup name>')
     ap.add_argument('--validation-basis',default='beta2-test-install',
                     help='validated local base used for this release (metadata only)')
+    ap.add_argument('--linux-appimage', type=pathlib.Path,
+                    help='CI-built Linux AppImage to record and include in the release checksum list')
+    ap.add_argument('--linux-tar-xz', type=pathlib.Path,
+                    help='CI-built portable Linux archive to record and include in the release checksum list')
     args=ap.parse_args(argv)
+    if bool(args.linux_appimage) != bool(args.linux_tar_xz):
+        raise SystemExit('provide both --linux-appimage and --linux-tar-xz')
+    linux_paths=[]
+    if args.linux_appimage:
+        linux_paths=[args.linux_appimage.resolve(), args.linux_tar_xz.resolve()]
+        expected_names=(f'XRabbids-{VERSION}-Linux-x86_64.AppImage',
+                        f'XRabbids-{VERSION}-Linux-x86_64.tar.xz')
+        if tuple(p.name for p in linux_paths) != expected_names:
+            raise SystemExit('Linux artifact filenames do not match the release version')
+        if any(not p.is_file() for p in linux_paths):
+            raise SystemExit('a supplied Linux release artifact is missing')
     output_dir=args.output_dir.resolve();output_dir.mkdir(parents=True,exist_ok=True)
     setup=(args.setup.resolve() if args.setup else output_dir/SETUP)
     if not setup.is_file(): raise SystemExit(f'missing setup: {setup.name}')
@@ -79,19 +94,20 @@ def main(argv=None):
     write_text_if_changed(ROOT/'bundle-manifest.json',json.dumps(bundle_manifest,indent=2)+'\n')
     roots=('assets','bundle','docs','installer','reference-tools','source','tests')
     package_files=[setup]+[p for d in roots for p in clean_files(d)]
-    top=('VERSION','README.md','CHANGELOG.md','CREDITS.md','KNOWN_LIMITATIONS.md','BASE_E_LICENCAS.md','LICENSE','TOTK-0.5.2-LICENSE.txt','XC3-0.2.20-LICENSE.txt','NXNative-LICENSE.txt','TOTK-THIRD-PARTY-NOTICES.md','bundle-manifest.json','run_game.py','preflight.py','recomplauncher.json','XRabbids-RecompLauncher.cmd')
+    top=('VERSION','README.md',f'RELEASE_NOTES_v{VERSION}.md','CHANGELOG.md','CREDITS.md','KNOWN_LIMITATIONS.md','BASE_E_LICENCAS.md','LICENSE','TOTK-0.5.2-LICENSE.txt','XC3-0.2.20-LICENSE.txt','NXNative-LICENSE.txt','TOTK-THIRD-PARTY-NOTICES.md','bundle-manifest.json','run_game.py','preflight.py','recomplauncher.json','XRabbids-RecompLauncher.cmd')
     package_files += [ROOT/n for n in top if (ROOT/n).is_file()]
     source_dirs=('assets','docs','installer','reference-tools','source','tests')
     source_files=[p for d in source_dirs for p in clean_files(d)]
-    source_files += [ROOT/n for n in ('VERSION','README.md','CHANGELOG.md','CREDITS.md','KNOWN_LIMITATIONS.md','TOTK-0.5.2-LICENSE.txt','XC3-0.2.20-LICENSE.txt','NXNative-LICENSE.txt','TOTK-THIRD-PARTY-NOTICES.md','BASE_E_LICENCAS.md','LICENSE','bundle-manifest.json','make_release_xr.py','run_game.py','preflight.py','recomplauncher.json','XRabbids-RecompLauncher.cmd') if (ROOT/n).is_file()]
+    source_files += [ROOT/n for n in ('VERSION','README.md',f'RELEASE_NOTES_v{VERSION}.md','CHANGELOG.md','CREDITS.md','KNOWN_LIMITATIONS.md','TOTK-0.5.2-LICENSE.txt','XC3-0.2.20-LICENSE.txt','NXNative-LICENSE.txt','TOTK-THIRD-PARTY-NOTICES.md','BASE_E_LICENCAS.md','LICENSE','bundle-manifest.json','make_release_xr.py','run_game.py','preflight.py','recomplauncher.json','XRabbids-RecompLauncher.cmd') if (ROOT/n).is_file()]
     issues=audit_files(package_files+source_files)
     if issues: raise SystemExit('\n'.join(issues))
     release=json.dumps({'format':1,'product':'XRabbids','release_version':VERSION,
       'release_status':'prepared-for-manual-publication','release_base':previous_version(),
       'validation_basis':args.validation_basis,
-      'release_scope':['installer and RecompLauncher inputs','locally generated Xbox/PlayStation prompts',
-                       'volume default and shader/pipeline preparation behavior',
-                       'native Snowdrop resolution through 4K and guest scene size in performance overlay'],
+      'release_scope':['4K non-playable story-scene color correction',
+                       'improved gameplay performance in tested areas',
+                       'native Snowdrop resolution through 4K and guest scene size in performance overlay',
+                       'experimental Linux x86-64 distribution; CI checked, maintainer gameplay untested'],
       'project_license':'MIT',
       'project_license_scope':'original XRabbids contributions only when no other rights holder or license is identified; no rights to the game or third-party material',
       'game':'Mario + Rabbids Kingdom Battle','original_game_version':GAME,'platform':'Windows x86-64',
@@ -101,8 +117,13 @@ def main(argv=None):
                             'playstation':'generated locally during Prepare from the user-provided game assets',
                             'physical_layout_independent':True},
       'icon_extraction':'best-effort; failure keeps a valid local/project XRabbids fallback and installation continues',
-      'recomplauncher':{'game_id':'010067300059A000','update_id':'010067300059A800',
-                        'independent_optional_dlc_slots':4,'windows_zip_manifest_at_root':True},
+      'recomplauncher':{'distribution':'Windows x86-64 only','game_id':'010067300059A000',
+                        'update_id':'010067300059A800','independent_optional_dlc_slots':4,
+                        'windows_zip_manifest_at_root':True,'linux_package_available_via_recomplauncher':False},
+      'linux_distribution':({'channel':'GitHub release assets only','tested_on_linux':False,
+                             'tested_on_steamos_or_steam_deck':False,
+                             'artifacts':{p.name:{'bytes':p.stat().st_size,'sha256':sha(p)} for p in linux_paths}}
+                            if linux_paths else {'channel':'not included in this generator run'}),
       'public_game_art_included':False},indent=2)+'\n'
     write_text_if_changed(ROOT/'release-manifest.json',release)
     package_files.append(ROOT/'release-manifest.json')
@@ -112,7 +133,7 @@ def main(argv=None):
     zip_tree(windows_path,[p for p in package_files if p != setup])
     zip_tree(source_path,source_files,'source')
     sums_path=output_dir/f'SHA256SUMS-Release-v{VERSION}.txt'
-    archive_paths=(package_path,source_path,windows_path)
+    archive_paths=(package_path,source_path,windows_path,*linux_paths)
     sums=''.join(f'{sha(p)}  {p.name}\n' for p in archive_paths)
     write_text_if_changed(sums_path,sums)
     for line,p in zip(sums.splitlines(),archive_paths):
