@@ -27,6 +27,8 @@ RUNTIME = ROOT / 'source' / 'totk-pc-recomp-0.5.1' / 'runtime'
 ASTCENC_URL = ('https://github.com/ARM-software/astc-encoder/releases/download/5.7.0/'
                'astcenc-5.7.0-linux-x64.zip')
 ASTCENC_SHA256 = '6c6b299b17608e1ee74db9c491cdc793b12b2b104a4b52222e358d78ae0662a9'
+TCL_URL = 'https://github.com/tcltk/tcl/archive/refs/tags/core-9-0-4.tar.gz'
+TCL_SHA256 = 'fa2eb37e131e52bc8421d069f6ba755c81955b6bb8c42a2576369f0100c75c10'
 TOP_FILES = (
     'VERSION', 'README.md', 'CHANGELOG.md', 'CREDITS.md', 'KNOWN_LIMITATIONS.md',
     'BASE_E_LICENCAS.md', 'LICENSE', 'TOTK-0.5.2-LICENSE.txt', 'XC3-0.2.20-LICENSE.txt',
@@ -346,6 +348,10 @@ def main() -> int:
     astc_pin = (ASTCENC_URL, ASTCENC_SHA256)
     linux.PINS['astcenc-linux'] = astc_pin
     upstream_release.PINS['astcenc-linux'] = astc_pin
+    # The copied TOTK pin no longer matches the archive currently served for
+    # the official Tcl 9.0.4 tag; verify this exact archive in the XR builder.
+    linux.PINS['tcl-linux-src'] = (TCL_URL, TCL_SHA256)
+    upstream_release.PINS['tcl-linux-src'] = (TCL_URL, TCL_SHA256)
 
     llvm = linux.build_llvm(tool_root)
     sysroot = linux.full_sysroot()
