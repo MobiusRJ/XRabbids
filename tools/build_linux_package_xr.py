@@ -18,15 +18,14 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
 UP_TOOLS = ROOT / 'source' / 'totk-pc-recomp-0.5.1' / 'tools'
 RUNTIME = ROOT / 'source' / 'totk-pc-recomp-0.5.1' / 'runtime'
-ASTCENC_URL = ('https://github.com/ARM-software/astc-encoder/releases/download/5.7.0/'
-               'astcenc-5.7.0-linux-x64.zip')
-ASTCENC_SHA256 = '6c6b299b17608e1ee74db9c491cdc793b12b2b104a4b52222e358d78ae0662a9'
+ASTCENC_VERSION = '5.7.0'
+ASTCENC_SRC_URL = f'https://github.com/ARM-software/astc-encoder/archive/refs/tags/{ASTCENC_VERSION}.tar.gz'
+ASTCENC_SRC_SHA256 = '7c1b28ece59c9c2737e297123a9910c1c548676c7aed87a09d5734e2fa7bdaf0'
 TCL_URL = 'https://github.com/tcltk/tcl/archive/refs/tags/core-9-0-4.tar.gz'
 TCL_SHA256 = 'fa2eb37e131e52bc8421d069f6ba755c81955b6bb8c42a2576369f0100c75c10'
 TOP_FILES = (
@@ -66,33 +65,32 @@ def copy_project(stage: Path) -> None:
             shutil.copy2(source, stage / name)
 
 
-def fetch_astcenc(download_dir: Path, destination: Path, license_source: Path) -> None:
-    """Fetch the official ARM x86-64 AVX2 encoder asset and verify its published SHA-256."""
-    import urllib.request
-
-    download_dir.mkdir(parents=True, exist_ok=True)
-    archive = download_dir / 'astcenc-5.7.0-linux-x64.zip'
-    if not archive.is_file() or sha256(archive) != ASTCENC_SHA256:
-        archive.unlink(missing_ok=True)
-        temporary = archive.with_suffix('.zip.part')
-        temporary.unlink(missing_ok=True)
-        request = urllib.request.Request(ASTCENC_URL, headers={'User-Agent': 'XRabbids-build'})
-        with urllib.request.urlopen(request, timeout=120) as response, temporary.open('wb') as output:
-            shutil.copyfileobj(response, output)
-        if sha256(temporary) != ASTCENC_SHA256:
-            temporary.unlink(missing_ok=True)
-            raise RuntimeError('Official astcenc archive failed its pinned SHA-256 check')
-        temporary.replace(archive)
-    with zipfile.ZipFile(archive) as bundle:
-        candidates = [name for name in bundle.namelist()
-                      if Path(name).name.lower() == 'astcenc-avx2' and not name.endswith('/')]
-        if len(candidates) != 1:
-            raise RuntimeError(f'Expected one astcenc-avx2 in pinned archive, found {candidates}')
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(bundle.read(candidates[0]))
-    destination.chmod(0o755)
-    if not license_source.is_file():
-        raise FileNotFoundError(f'astcenc license missing from project bundle: {license_source}')
+def build_astcenc(linux, tool_root: Path, llvm: Path, sysroot: Path) -> None:
+    """Build the AVX2 CLI using the package SDK; the upstream binary requires glibc 2.38."""
+    prefix = f'astc-encoder-{ASTCENC_VERSION}'
+    source = linux.tar_extract('astcenc-linux-src', linux.WORK / 'astcenc-src',
+                               [f'{prefix}/{name}' for name in ('CMakeLists.txt', 'LICENSE.txt', 'Source')],
+                               strip=1)
+    build = tool_root / 'astcenc-build'
+    bin_dir = tool_root / 'bin'
+    llvm_bin = llvm / 'bin'
+    subprocess.run([
+        'cmake', '-S', str(source), '-B', str(build), '-G', 'Ninja',
+        f'-DCMAKE_MAKE_PROGRAM={bin_dir / "ninja"}',
+        f'-DCMAKE_C_COMPILER={llvm_bin / "clang"}',
+        f'-DCMAKE_CXX_COMPILER={llvm_bin / "clang++"}',
+        '-DCMAKE_C_COMPILER_TARGET=x86_64-linux-gnu',
+        '-DCMAKE_CXX_COMPILER_TARGET=x86_64-linux-gnu',
+        f'-DCMAKE_SYSROOT={sysroot}',
+        '-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -static-libstdc++ -static-libgcc',
+        '-DCMAKE_BUILD_TYPE=Release', '-DASTCENC_ISA_AVX2=ON',
+        '-DASTCENC_WERROR=OFF', '-DBUILD_TESTING=OFF',
+    ], check=True)
+    subprocess.run(['cmake', '--build', str(build), '--target', 'astcenc-avx2', '--parallel', '4'], check=True)
+    output = bin_dir / 'astcenc-avx2'
+    shutil.copy2(build / 'Source' / output.name, output)
+    shutil.copy2(source / 'LICENSE.txt', tool_root / 'licenses' / 'astcenc-LICENSE.txt')
+    subprocess.run([str(output), '-version'], check=True, timeout=30)
 
 
 def build_runtime_for_sysroot(tool_root: Path, llvm: Path, sysroot: Path) -> Path:
@@ -190,7 +188,7 @@ def audit_required_sysroot_crt_objects(stage: Path) -> None:
             raise RuntimeError(f'Invalid x86-64 relocatable CRT object: {path.relative_to(stage)}')
 
 
-def assemble_bundle(tool_root: Path, stage: Path, astc_downloads: Path) -> None:
+def assemble_bundle(tool_root: Path, stage: Path) -> None:
     bundle = stage / 'bundle'
     (bundle / 'bin').mkdir(parents=True)
     (bundle / 'shader-tool').mkdir()
@@ -200,7 +198,7 @@ def assemble_bundle(tool_root: Path, stage: Path, astc_downloads: Path) -> None:
     copy_tree(tool_root / 'llvm', bundle / 'llvm')
     copy_tree(tool_root / 'python', bundle / 'python')
     copy_tree(tool_root / 'runtime' / 'deps', bundle / 'runtime' / 'deps')
-    for name in ('hactool', 'ninja', 'libSDL3.so.0', 'xr-hostcheck'):
+    for name in ('hactool', 'ninja', 'libSDL3.so.0', 'xr-hostcheck', 'astcenc-avx2'):
         source = tool_root / 'bin' / name
         if not source.is_file():
             raise FileNotFoundError(f'Linux bundle component missing: {source}')
@@ -213,12 +211,6 @@ def assemble_bundle(tool_root: Path, stage: Path, astc_downloads: Path) -> None:
     for source in (tool_root / 'licenses').glob('*'):
         if source.is_file():
             shutil.copy2(source, bundle / 'licenses' / source.name)
-
-    astc = tool_root / 'bin' / 'astcenc-avx2'
-    astc_license = ROOT / 'ASTC-ENCODER-LICENSE.txt'
-    fetch_astcenc(astc_downloads, astc, astc_license)
-    shutil.copy2(astc, bundle / 'bin' / 'astcenc-avx2')
-    shutil.copy2(astc_license, bundle / 'licenses' / 'astcenc-LICENSE.txt')
 
     # The upstream Python builder emits a TOTK release .pth. The XR app runs from its own root instead.
     for pth in (bundle / 'python' / 'lib').glob('python*/site-packages/totk-release.pth'):
@@ -392,7 +384,7 @@ def main() -> int:
     args = parser.parse_args()
     if not sys.platform.startswith('linux') or not (os.uname().machine in ('x86_64', 'amd64')):
         raise SystemExit('Build this package on Linux x86-64')
-    required_commands = ('dotnet', 'git', 'make', 'tar', 'readelf', 'nm', 'xvfb-run', 'pkg-config')
+    required_commands = ('dotnet', 'git', 'make', 'cmake', 'tar', 'readelf', 'nm', 'xvfb-run', 'pkg-config')
     missing_commands = [name for name in required_commands if shutil.which(name) is None]
     if missing_commands:
         raise SystemExit('Missing Linux build prerequisites: ' + ', '.join(missing_commands))
@@ -427,9 +419,7 @@ def main() -> int:
     linux.CHECK = out / 'linux-build-checks'
     upstream_release.WORK = work
     upstream_release.DL = downloads
-    astc_pin = (ASTCENC_URL, ASTCENC_SHA256)
-    linux.PINS['astcenc-linux'] = astc_pin
-    upstream_release.PINS['astcenc-linux'] = astc_pin
+    upstream_release.PINS['astcenc-linux-src'] = (ASTCENC_SRC_URL, ASTCENC_SRC_SHA256)
     # The copied TOTK pin no longer matches the archive currently served for
     # the official Tcl 9.0.4 tag; verify this exact archive in the XR builder.
     linux.PINS['tcl-linux-src'] = (TCL_URL, TCL_SHA256)
@@ -456,10 +446,11 @@ def main() -> int:
     remove_python_build_objects(tool_root)
     compile_hostcheck(tool_root, llvm, sysroot)
     collect_linux_licenses(linux, tool_root, sysroot)
+    build_astcenc(linux, tool_root, llvm, sysroot)
 
     copy_project(stage)
     (stage / 'VERSION').write_text(version + '\n', encoding='ascii')
-    assemble_bundle(tool_root, stage, downloads)
+    assemble_bundle(tool_root, stage)
     write_linux_readme(stage, version)
     write_appimage_entry(stage)
     (stage / 'release-manifest.json').write_text(json.dumps({
