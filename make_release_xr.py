@@ -122,7 +122,8 @@ def main(argv=None):
                         'windows_zip_manifest_at_root':True,'linux_package_available_via_recomplauncher':False},
       'linux_distribution':({'channel':'GitHub release assets only','tested_on_linux':False,
                              'tested_on_steamos_or_steam_deck':False,
-                             'artifacts':{p.name:{'bytes':p.stat().st_size,'sha256':sha(p)} for p in linux_paths}}
+                             'artifacts':[p.name for p in linux_paths],
+                             'checksums_file':f'SHA256SUMS-Release-v{VERSION}-Linux.txt'}
                             if linux_paths else {'channel':'not included in this generator run'}),
       'public_game_art_included':False},indent=2)+'\n'
     write_text_if_changed(ROOT/'release-manifest.json',release)

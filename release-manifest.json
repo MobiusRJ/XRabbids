@@ -4,7 +4,7 @@
   "release_version": "0.3.0",
   "release_status": "prepared-for-manual-publication",
   "release_base": "0.2.1",
-  "validation_basis": "user-validated color/performance changes; Linux CI run 52158717370; Linux gameplay untested",
+  "validation_basis": "user-validated color/performance changes; Linux package CI checked; Linux gameplay untested",
   "release_scope": [
     "4K non-playable story-scene color correction",
     "improved gameplay performance in tested areas",
@@ -42,16 +42,11 @@
     "channel": "GitHub release assets only",
     "tested_on_linux": false,
     "tested_on_steamos_or_steam_deck": false,
-    "artifacts": {
-      "XRabbids-0.3.0-Linux-x86_64.AppImage": {
-        "bytes": 219286008,
-        "sha256": "7491a7a624b9c3cd5a323bdd475c5b5327ab4e78f548143268af2a23c45d739f"
-      },
-      "XRabbids-0.3.0-Linux-x86_64.tar.xz": {
-        "bytes": 167823012,
-        "sha256": "482e295d44977de2fd5330b6fc533cc6c0e145de82e3749fa7b0dcff097b5fb8"
-      }
-    }
+    "artifacts": [
+      "XRabbids-0.3.0-Linux-x86_64.AppImage",
+      "XRabbids-0.3.0-Linux-x86_64.tar.xz"
+    ],
+    "checksums_file": "SHA256SUMS-Release-v0.3.0-Linux.txt"
   },
   "public_game_art_included": false
 }
