@@ -121,6 +121,20 @@ class InstallModes(unittest.TestCase):
             self.assertIn('ui.need_base', problems)
             self.assertIn('ui.need_update', problems)
 
+    def test_xr_check_only_reports_missing_game_inputs_for_empty_destination(self):
+        from installer.runner import InstallError
+        from installer.xr_steps import Check
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            options = SimpleNamespace(base=None, update=None, keys=None, dlc_dir=None,
+                                      dlc1=None, dlc2=None, dlc3=None, dlc4=None,
+                                      recomplauncher=False)
+            ctx = SimpleNamespace(dest=root/'install', temp=root/'temp', options=options,
+                                  reporter=SimpleNamespace())
+            with self.assertRaises(InstallError) as failure:
+                Check().run(ctx)
+            self.assertEqual(failure.exception.id, 'check.inputs_needed')
+
     def test_nsp_keys_and_optional_dlc_are_forwarded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

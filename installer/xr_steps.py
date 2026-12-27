@@ -1,6 +1,6 @@
 """XRabbids adaptations of the TOTK installer steps; no game files are bundled."""
 import contextlib,hashlib,json,os,pathlib,shutil,struct,subprocess,sys,tempfile
-from .runner import Step
+from .runner import InstallError, Step
 from .transaction import recover, replace_files
 from .build_launcher import build as build_game_launcher
 from .local_icon import upgrade_legacy_icon, valid_icon
@@ -127,6 +127,12 @@ class Check(Step):
                   *(getattr(ctx.options,f'dlc{i}',None) for i in range(1,5))) if p]
         launcher_dest=bool(getattr(ctx.options,'recomplauncher',False) and dest.parent==ROOT and dest.name=='game')
         if any(dest==p or dest in p.parents or (p in dest.parents and not (launcher_dest and p==ROOT)) for p in (*sources,ROOT)):raise ValueError('Escolha um destino separado do setup e das pastas originais.')
+        if not getattr(ctx.options,'base',None) and not getattr(ctx.options,'update',None):
+            local_markers=(dest/'xrabbids-install.json',dest/'installation.json')
+            local_data=any(p.is_file() for p in local_markers)
+            local_data |= any(p.is_dir() and any(p.iterdir()) for p in (exefs,cache(ctx)))
+            if not local_data:
+                raise InstallError('check.inputs_needed')
         manifest=json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8'))
         for name,h in manifest.items():
             p=ROOT.joinpath(*pathlib.PurePosixPath(name).parts)
