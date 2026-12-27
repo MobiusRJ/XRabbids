@@ -32,7 +32,8 @@ TCL_SHA256 = 'fa2eb37e131e52bc8421d069f6ba755c81955b6bb8c42a2576369f0100c75c10'
 TOP_FILES = (
     'VERSION', 'README.md', 'CHANGELOG.md', 'CREDITS.md', 'KNOWN_LIMITATIONS.md',
     'BASE_E_LICENCAS.md', 'LICENSE', 'TOTK-0.5.2-LICENSE.txt', 'XC3-0.2.20-LICENSE.txt',
-    'NXNative-LICENSE.txt', 'TOTK-THIRD-PARTY-NOTICES.md', 'run_game.py', 'preflight.py',
+    'NXNative-LICENSE.txt', 'TOTK-THIRD-PARTY-NOTICES.md', 'ASTC-ENCODER-LICENSE.txt',
+    'run_game.py', 'preflight.py',
 )
 
 
@@ -179,10 +180,10 @@ def assemble_bundle(tool_root: Path, stage: Path, astc_downloads: Path) -> None:
             shutil.copy2(source, bundle / 'licenses' / source.name)
 
     astc = tool_root / 'bin' / 'astcenc-avx2'
-    fetch_astcenc(astc_downloads, astc, ROOT / 'bundle' / 'licenses' / 'astcenc-LICENSE.txt')
+    astc_license = ROOT / 'ASTC-ENCODER-LICENSE.txt'
+    fetch_astcenc(astc_downloads, astc, astc_license)
     shutil.copy2(astc, bundle / 'bin' / 'astcenc-avx2')
-    shutil.copy2(ROOT / 'bundle' / 'licenses' / 'astcenc-LICENSE.txt',
-                 bundle / 'licenses' / 'astcenc-LICENSE.txt')
+    shutil.copy2(astc_license, bundle / 'licenses' / 'astcenc-LICENSE.txt')
 
     # The upstream Python builder emits a TOTK release .pth. The XR app runs from its own root instead.
     for pth in (bundle / 'python' / 'lib').glob('python*/site-packages/totk-release.pth'):
