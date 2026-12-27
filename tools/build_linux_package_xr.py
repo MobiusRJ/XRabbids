@@ -404,7 +404,17 @@ def main() -> int:
     runtime_build = build_runtime_for_sysroot(tool_root, llvm, sysroot)
     used = linux.used_sysroot_files(tool_root, llvm, sysroot, runtime_build)
     linux.build_sysroot(tool_root, sysroot, used)
-    linux.build_python(tool_root, llvm, sysroot)
+    # The upstream helper imports bundled wheels to check Tk/NumPy. Keep that
+    # check from writing __pycache__ files into the public bundle.
+    old_no_bytecode = os.environ.get('PYTHONDONTWRITEBYTECODE')
+    os.environ['PYTHONDONTWRITEBYTECODE'] = '1'
+    try:
+        linux.build_python(tool_root, llvm, sysroot)
+    finally:
+        if old_no_bytecode is None:
+            os.environ.pop('PYTHONDONTWRITEBYTECODE', None)
+        else:
+            os.environ['PYTHONDONTWRITEBYTECODE'] = old_no_bytecode
     compile_hostcheck(tool_root, llvm, sysroot)
     collect_linux_licenses(linux, tool_root, sysroot)
 
