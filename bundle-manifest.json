@@ -5,7 +5,7 @@
   "bundle/bin/ninja.exe": "e52a7ad9538d9618c67a0bd777964e2eec8a30f68b810a2f6adce1f2daf847b8",
   "bundle/bin/SDL3.dll": "2b4b128d8d510cc2d442693cf848c050d700d43dc667afe9e5fd82b0570d667e",
   "bundle/bin/xr-hostcheck.exe": "351874cbbe3b6636994c9de96dd5ac2298474d675a1c6c3975e81d1cb3011e0d",
-  "bundle/bin/xrabbids-game-launcher.exe": "dfba22b727e27f2404f1b53f395f6fc80592a440f97002d739b201960c361c63",
+  "bundle/bin/xrabbids-game-launcher.exe": "5e58914428465b856e9d9ebd4c400047a6232f63c207f1aef5fbe8dfe60309e9",
   "bundle/dotnet/host/fxr/10.0.16/hostfxr.dll": "a9079f418d751ceb5242da26c18eebc902cf7d6a5f736cccaad0da050fd9ab12",
   "bundle/dotnet/LICENSE.txt": "7f6839a61ce892b79c6549e2dc5a81fdbd240a0b260f8881216b45b7fda8b45d",
   "bundle/dotnet/shared/Microsoft.NETCore.App/10.0.16/.version": "7932c3a67743e2baf0305ed3b267ccd64b0a8a13bba33123ed88e96479583303",

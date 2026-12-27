@@ -3,13 +3,13 @@
 ### Highlights
 
 - Corrected the excessive color saturation that appeared in non-playable story scenes at 4K.
-- Improved gameplay performance and noticeably reduced stutters in the areas tested. Occasional frame drops can still occur; not every stutter has been eliminated.
+- Shader and pipeline preparation uses persistent caches created locally by each installation. The release does not include prebuilt game shader or Vulkan pipeline caches, so first-use stalls may still occur. No general performance gain is claimed for a clean installation.
 - Added experimental Linux x86-64 downloads: an AppImage and a portable `.tar.xz` archive.
 - Kept the internal render resolution options through 4K. At 1440p and 4K, 3D render scale is limited to 100% to avoid the allocation failures seen above that limit.
 
 ### Linux package status
 
-The Linux package passed the applicable build and packaging checks in GitHub Actions. The maintainer has not tested installation with game files, Vulkan gameplay on Linux hardware, SteamOS, or Steam Deck. These downloads are experimental and are available **only on GitHub**. They are **not distributed through RecompLauncher**. Do not interpret the CI result as tested Linux or Steam Deck compatibility.
+Requirements: x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. The Linux package passed the applicable build and packaging checks in GitHub Actions. The maintainer has not tested installation with game files, Vulkan gameplay on Linux hardware, SteamOS, or Steam Deck. These downloads are experimental and are available **only on GitHub**. They are **not distributed through RecompLauncher**. Do not interpret the CI result as tested Linux or Steam Deck compatibility.
 
 ### Windows and RecompLauncher
 

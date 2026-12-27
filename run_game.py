@@ -36,15 +36,13 @@ def main():
        'TOTK_GPU':'vulkan','TOTK_XLATE':str(tool),'TOTK_XLATE_ID':(tool.parent/'totk_xlate.id').read_text().strip(),
        'TOTK_SHADER_CACHE':str(ROOT/'cache/shaders'),'TOTK_PIPELINE_CACHE':str(ROOT/'cache/pipeline-cache.bin'),'TOTK_PROFILE_DIR':str(profile),'TOTK_MODS_DIR':str(ROOT/'mods'),
        'TOTK_XR_DLC_DIR':str(ROOT/'dlc'),'TOTK_XR_PROMPTS_DIR':str(ROOT/'prompts'),
-       'TOTK_XR_GAMEPLAY':'1','TOTK_XR_EXPERIMENTAL_60FPS':'1','TOTK_XR_LONG_VISUAL':'1','TOTK_XR_CONTINUE_AFTER_3600':'1','TOTK_SCENE_UPSCALER':'off',
-       'TOTK_BIND_SKIP':'1','TOTK_BIND_INC':'0','TOTK_REPLAY_WORKERS':'0','TOTK_TEX_MEMO':'0','TOTK_PUSH_SKIP':'0',
-       'TOTK_DESC_TEMPLATE':'0','TOTK_TEX_ALIAS':'0','TOTK_SPLIT_DRAWS':'32','TOTK_XR_TEX_ALIAS_SHAPE':'1',
-       'TOTK_XR_SAMPLE_FORMATS':'1','TOTK_XR_STORAGE_TEXEL_FORMATS':'1','TOTK_XR_STENCIL_SWIZZLE':'1','TOTK_XR_REPACK_RENDER_ALIASES':'1',
+       'TOTK_XR_GAMEPLAY':'1','TOTK_XR_EXPERIMENTAL_60FPS':'1',
+       # Moria volume uploads require the tested shadow-storage path for the CPU-delta fix.
        'TOTK_XR_VOLUME_CPU_DELTA':'1','TOTK_VK_NO_HOST_IMPORT':'1'})
     if os.name=='nt':env.update({'DOTNET_ROOT':str(ROOT/'runtime/dotnet'),'DOTNET_ROOT_X64':str(ROOT/'runtime/dotnet'),'DOTNET_MULTILEVEL_LOOKUP':'0'})
     if audio_trace: env['TOTK_TRACE']='audio'
     ini=ROOT/'app/totk.ini'
-    if not ini.exists(): ini.write_text('[display]\noutput_res = 2560x1440\n\n[input]\nprompts = nintendo\n\n[performance]\ntex_memo = 0\npush_skip = 0\ndesc_template = 0\ntex_alias = 0\nsplit_draws = 32\n\n[frame rate]\nfps_limit = display\n',encoding='ascii')
+    if not ini.exists(): ini.write_text('[input]\nprompts = nintendo\n',encoding='ascii')
     with (ROOT/'game.log').open('w',encoding='utf-8') as log:
         game=ROOT/'app'/('XRabbids.exe' if os.name=='nt' else 'XRabbids')
         return subprocess.call([str(game),'--moria-visual','--exefs',cfg['exefs'],'--romfs',cfg['romfs_cache'],'--profile',str(profile)],cwd=ROOT/'app',env=env,stdout=log,stderr=subprocess.STDOUT)

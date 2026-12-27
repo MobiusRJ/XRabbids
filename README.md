@@ -22,11 +22,11 @@ The game offers the original 30 FPS mode and an experimental 60 FPS mode. Ninten
 
 The default master volume uses the higher level validated for this build while the menu displays 100%.
 
-The areas retested showed a significant performance improvement and noticeably fewer stutters. Occasional frame drops can still occur, and results may vary by system and gameplay area.
+Shader and pipeline preparation uses the runtime's persistent local caches. The public package does not include prebuilt game shader or Vulkan pipeline caches, so first-use stalls may still occur and no general performance gain is promised for a clean installation. Occasional frame drops can still occur.
 
 ### Experimental Linux x86-64 package
 
-The Linux AppImage and portable `.tar.xz` are available **only as GitHub release downloads**. They are **not offered through RecompLauncher**. This is an experimental distribution: its build and package checks passed in GitHub Actions, but the maintainer has not tested installation with game files, Vulkan gameplay on a physical Linux system, SteamOS, or Steam Deck. Treat it as untested until a volunteer validates it on Linux. Use your own compatible game files; none are included.
+The Linux AppImage and portable `.tar.xz` are available **only as GitHub release downloads**. They are **not offered through RecompLauncher**. Requirements: an x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. This is an experimental distribution: its build and package checks passed in GitHub Actions, but the maintainer has not tested installation with game files, Vulkan gameplay on a physical Linux system, SteamOS, or Steam Deck. Treat it as untested until a volunteer validates it on Linux. Use your own compatible game files; none are included.
 
 ## Known limitations
 

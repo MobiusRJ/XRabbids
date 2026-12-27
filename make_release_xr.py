@@ -105,7 +105,6 @@ def main(argv=None):
       'release_status':'prepared-for-manual-publication','release_base':previous_version(),
       'validation_basis':args.validation_basis,
       'release_scope':['4K non-playable story-scene color correction',
-                       'improved gameplay performance in tested areas',
                        'native Snowdrop resolution through 4K and guest scene size in performance overlay',
                        'experimental Linux x86-64 distribution; CI checked, maintainer gameplay untested'],
       'project_license':'MIT',

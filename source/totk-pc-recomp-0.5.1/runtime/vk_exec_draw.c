@@ -1012,13 +1012,21 @@ static VkImageView get_view(VkExec *ex, const VkTexImage *img, const view_t *v, 
         view_usage |= (img->aspect & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT))
                           ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     }
-    ViewKey k = {.image = img->image, .format = img->format, .type = vt, .aspect = aspect, .level0 = l0, .levels = nl,
+    // The NVN view format may intentionally differ from the image's backing format. Moria's 4K
+    // cutscenes request linear RGBA8 sampling from an sRGB RGBA8 backing; using img->format here
+    // applies an extra sRGB decode and changes the cutscene colours. Keep the requested compatible
+    // UNORM view in both the cache key and VkImageViewCreateInfo.
+    VkFormat sampled_format = img->format;
+    if (!storage && hv && v->set_format && v->format == NVN_FORMAT_RGBA8 &&
+        img->format == VK_FORMAT_R8G8B8A8_SRGB)
+        sampled_format = VK_FORMAT_R8G8B8A8_UNORM;
+    ViewKey k = {.image = img->image, .format = sampled_format, .type = vt, .aspect = aspect, .level0 = l0, .levels = nl,
                  .layer0 = y0, .layers = ny, .swz = swz, .usage = view_usage};
     if (!view_of.klen) nvn_hm_init(&view_of, sizeof(ViewKey)), nvn_hm_init(&views_by_image, sizeof(VkImage));
     VkImageView found = (VkImageView)nvn_hm_get(&view_of, &k);
     if (found) return found;
     VkImageViewCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = img->image, .viewType = vt,
-                                .format = img->format,
+                                .format = sampled_format,
                                 .components = {swz_of(sw[0]), swz_of(sw[1]), swz_of(sw[2]), swz_of(sw[3])},
                                 .subresourceRange = {aspect, l0, nl, y0, ny}};
     VkImageViewUsageCreateInfo use = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, .usage = view_usage};

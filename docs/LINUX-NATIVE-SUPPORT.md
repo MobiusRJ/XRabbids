@@ -6,6 +6,10 @@ O builder de TOTK Recomp 0.5.1 já seleciona, no host Linux, os fontes SDL (`*_s
 
 Esta rodada estendeu o lado XRabbids para escolher nomes e verificações PE/ELF por sistema, propagar sysroot nos objetos guest e overlays setjmp, ligar o executável Linux, criar launchers `.sh`, proteger o perfil e a instalação com `flock`, e ignorar a conversão de ícone Windows no Linux. Não foram alterados os valores de resolução, FSR, configurações avançadas, shaders ou caches distribuídos.
 
+## Pacote Linux e requisitos
+
+O pacote experimental requer CPU x86-64-v3, Vulkan 1.3 e kernel Linux 6.7 ou posterior. A CI confirma build e verificações de empacotamento; não confirma instalação completa com arquivos do usuário, gameplay em GPU física, SteamOS ou Steam Deck.
+
 ## Pacote Linux e o que a CI verifica
 
 `tools/build_linux_package_xr.py` prepara o bundle Linux a partir do builder pinado do TOTK Recomp: LLVM/sysroot, Python com Tk, hactool, tradutor AOT, Ninja, SDL e dependências. Acrescenta `astcenc` do release oficial ARM-software 5.7.0, compilado para Linux x86-64, e o `xr-hostcheck` do XRabbids. Gera uma pasta portátil, `XRabbids-<versão>-Linux-x86_64.AppImage`, um `.tar.xz`, `bundle-manifest.json` e `SHA256SUMS-Release-v<versão>-Linux.txt`.
