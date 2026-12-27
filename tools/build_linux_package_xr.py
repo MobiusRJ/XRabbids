@@ -101,6 +101,13 @@ def build_runtime_for_sysroot(tool_root: Path, llvm: Path, sysroot: Path) -> Pat
     generated = tool_root / 'generated-empty'
     generated.mkdir(parents=True, exist_ok=True)
     (generated / 'layout.json').write_text('[]\n', encoding='ascii')
+    # The shared runtime archive is built without the user's game files. Its only
+    # compile-time guest-layout value is FIRST_BASE from recomp/layout.py; the
+    # actual per-install layout is generated later from that user's ExeFS.
+    (generated / 'layout.h').write_text(
+        '// Compile-only shared runtime layout; see recomp/layout.py FIRST_BASE.\n'
+        '#pragma once\n'
+        '#define MOD_MAIN_BASE 0x7000000000ull\n', encoding='ascii')
     runtime_root = tool_root / 'runtime'
     copy_tree(RUNTIME, runtime_root)
     build_out = tool_root / 'runtime-build'
