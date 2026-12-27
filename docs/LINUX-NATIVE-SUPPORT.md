@@ -22,7 +22,7 @@ As verificações da CI não compilam o C guest, overlays nem o executável fina
 
 ## Limite de validação
 
-A workflow Linux do Actions (run `52154656439`) produziu e verificou o AppImage e o `.tar.xz` da 0.3.0. Os checks de bundle, ELF/glibc, manifestos, interface em Xvfb e modos do instalador aplicáveis passaram. Isso confirma a compilação e a estrutura do pacote, não uma instalação completa com arquivos do jogador nem gameplay em GPU física.
+A workflow Linux do Actions produziu e verificou o AppImage e o `.tar.xz` da 0.3.0. Os checks de bundle, ELF/glibc, manifestos, interface em Xvfb e modos do instalador aplicáveis passaram. Isso confirma a compilação e a estrutura do pacote, não uma instalação completa com arquivos do jogador nem gameplay em GPU física.
 
 O maintainer não tem ambiente Linux ou Steam Deck. Antes de chamar Linux/SteamOS de compatível, um voluntário precisa validar instalação nova, atualização/reparo, saves, DLC/mods, controles, apresentação e cache de shaders em Linux real; o Steam Deck/SteamOS requer validação separada. Até lá, os pacotes são experimentais e estão disponíveis apenas como anexos da release GitHub, não pelo RecompLauncher.
 

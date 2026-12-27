@@ -12,4 +12,4 @@ This document prepares local files for a manual GitHub release. Archive generati
 
 ## Linux experimental package
 
-The AppImage and portable tar.xz were built by `.github/workflows/linux-package-build.yml`; GitHub Actions run `52154656439` passed the applicable package and installer checks. This does not verify the installer with user game files, Vulkan gameplay on physical Linux hardware, SteamOS, or Steam Deck. A volunteer validation remains necessary before describing Linux compatibility as tested.
+The AppImage and portable tar.xz are built by `.github/workflows/linux-package-build.yml`. CI package and installer checks do not verify installation with user game files, Vulkan gameplay on physical Linux hardware, SteamOS, or Steam Deck. A volunteer validation remains necessary before describing Linux compatibility as tested.
