@@ -94,9 +94,6 @@ def fetch_astcenc(download_dir: Path, destination: Path, license_source: Path) -
 
 def build_runtime_for_sysroot(tool_root: Path, llvm: Path, sysroot: Path) -> Path:
     """Compile the Moria runtime library only, then return its .d files for sysroot minimization."""
-    # The upstream release helper imports installer.guilogic from this checkout.
-    # When invoked as a script, Python starts with tools/ on sys.path, not ROOT.
-    sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(UP_TOOLS))
     import build_game
 
@@ -328,7 +325,10 @@ def main() -> int:
     work = out / 'cache' / 'reference-work'
     downloads = out / 'cache' / 'downloads'
 
+    # The upstream helper imports installer.guilogic from this checkout. Script execution
+    # starts with tools/ on sys.path, so add both roots before importing either helper.
     sys.path.insert(0, str(UP_TOOLS))
+    sys.path.insert(0, str(ROOT))
     import make_release_linux as linux
     import make_release as upstream_release
 
