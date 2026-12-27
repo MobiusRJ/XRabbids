@@ -257,6 +257,8 @@ exec "$HERE/bundle/python/bin/python3" -m installer.gui "$@"
     (stage / '.DirIcon').symlink_to('xrabbids.png')
     recomplauncher = '''#!/bin/sh
 set -eu
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONNOUSERSITE=1
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 if [ "${1-}" = "--launcher-prepare" ]; then
     exec "$HERE/bundle/python/bin/python3" -m installer.recomplauncher "$@"
