@@ -4,7 +4,7 @@
   "release_version": "0.3.0",
   "release_status": "prepared-for-manual-publication",
   "release_base": "0.2.1",
-  "validation_basis": "user-validated color/performance changes; Linux CI run 52154656439; Linux gameplay untested",
+  "validation_basis": "user-validated color/performance changes; Linux CI run 52158717370; Linux gameplay untested",
   "release_scope": [
     "4K non-playable story-scene color correction",
     "improved gameplay performance in tested areas",
@@ -45,11 +45,11 @@
     "artifacts": {
       "XRabbids-0.3.0-Linux-x86_64.AppImage": {
         "bytes": 219286008,
-        "sha256": "f061c15c0e3d001aa59adddf048c485af4809ca14ba49ab8cf5399a0c2174c02"
+        "sha256": "7491a7a624b9c3cd5a323bdd475c5b5327ab4e78f548143268af2a23c45d739f"
       },
       "XRabbids-0.3.0-Linux-x86_64.tar.xz": {
-        "bytes": 167834920,
-        "sha256": "c50ae82012fffa112c45bd2455667d7992480e0c554d846e49f518bf22a8d693"
+        "bytes": 167823012,
+        "sha256": "482e295d44977de2fd5330b6fc533cc6c0e145de82e3749fa7b0dcff097b5fb8"
       }
     }
   },
