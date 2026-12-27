@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -241,7 +242,8 @@ class InstallModes(unittest.TestCase):
         App.change_source_mode(app)
         self.assertEqual((app.vars['base'].get(),app.vars['update'].get()),('old-base.nsp','old-update.nsp'))
 
-    def test_bundle_keeps_only_the_required_llvm_crt_objects(self):
+    @unittest.skipUnless(os.name == 'nt', 'Checks the Windows MinGW bundle. The Linux builder audits ELF CRT objects.')
+    def test_windows_bundle_keeps_only_the_required_llvm_crt_objects(self):
         files = clean_files('bundle')
         names = {p.name for p in files if required_crt(p)}
         self.assertEqual(names, {
