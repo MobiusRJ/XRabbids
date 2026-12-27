@@ -155,6 +155,41 @@ def collect_linux_licenses(linux, tool_root: Path, sysroot: Path) -> None:
         linux.MAIN_ROOT = previous_root
 
 
+def remove_python_build_objects(tool_root: Path) -> None:
+    """Drop CPython's link-time object; this package only runs the bundled interpreter."""
+    for path in (tool_root / 'python' / 'lib').glob('python*/config-*/python.o'):
+        path.unlink()
+
+
+def is_required_sysroot_crt_object(path: Path, stage: Path) -> bool:
+    """Allow only startup CRT objects selected by the upstream Linux builder for game links."""
+    relative = path.relative_to(stage).as_posix()
+    gcc_dir = 'bundle/llvm/sysroot/usr/lib/gcc/x86_64-linux-gnu/10/'
+    system_dir = 'bundle/llvm/sysroot/usr/lib/x86_64-linux-gnu/'
+    if relative.startswith(gcc_dir):
+        return path.name.endswith('.o') and path.name.startswith('crt')
+    if relative.startswith(system_dir):
+        return path.name in {
+            'Mcrt1.o', 'Scrt1.o', 'crt1.o', 'crti.o', 'crtn.o', 'gcrt1.o', 'grcrt1.o', 'rcrt1.o',
+        }
+    return False
+
+
+def audit_required_sysroot_crt_objects(stage: Path) -> None:
+    """Validate the narrowly allowlisted objects required by the bundled Linux SDK."""
+    sysroot = stage / 'bundle' / 'llvm' / 'sysroot'
+    objects = [path for path in sysroot.rglob('*.o') if path.is_file() and not path.is_symlink()]
+    unexpected = [path.relative_to(stage).as_posix() for path in objects
+                  if not is_required_sysroot_crt_object(path, stage)]
+    if unexpected:
+        raise RuntimeError('Unexpected object file in Linux SDK sysroot:\n' + '\n'.join(unexpected))
+    for path in objects:
+        header = subprocess.run(['readelf', '-h', str(path)], capture_output=True, text=True)
+        if (header.returncode or not re.search(r'Type:\s+REL\b', header.stdout) or
+                not re.search(r'Machine:\s+Advanced Micro Devices X86-64\b', header.stdout)):
+            raise RuntimeError(f'Invalid x86-64 relocatable CRT object: {path.relative_to(stage)}')
+
+
 def assemble_bundle(tool_root: Path, stage: Path, astc_downloads: Path) -> None:
     bundle = stage / 'bundle'
     (bundle / 'bin').mkdir(parents=True)
@@ -269,7 +304,8 @@ def verify_stage(stage: Path, tool_root: Path) -> None:
     import make_release_xr as release
 
     files = [p for p in stage.rglob('*') if p.is_file()]
-    forbidden = release.audit_files(files)
+    audit_required_sysroot_crt_objects(stage)
+    forbidden = release.audit_files(p for p in files if not is_required_sysroot_crt_object(p, stage))
     if forbidden:
         raise RuntimeError('Public package audit failed:\n' + '\n'.join(forbidden))
     launcher_manifest_path = stage / 'recomplauncher.json'
@@ -415,6 +451,7 @@ def main() -> int:
             os.environ.pop('PYTHONDONTWRITEBYTECODE', None)
         else:
             os.environ['PYTHONDONTWRITEBYTECODE'] = old_no_bytecode
+    remove_python_build_objects(tool_root)
     compile_hostcheck(tool_root, llvm, sysroot)
     collect_linux_licenses(linux, tool_root, sysroot)
 
