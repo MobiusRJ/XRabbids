@@ -1,7 +1,7 @@
 # Known limitations
 
 - The title camera framing may be incorrect when returning to the main menu after Versus or Donkey Kong Adventure.
-- The 60 FPS mode remains experimental. Occasional frame drops can still occur; retested areas showed fewer stutters, but this does not establish that all stutters are gone.
+- The 60 FPS mode remains experimental. Occasional frame drops can still occur. XRabbids 0.3.0 does not include a new distributed shader/pipeline preparation dataset or a demonstrated clean-install stutter reduction.
 - Full campaign completion has not been validated for every DLC.
 - The Linux x86-64 package passed CI build and packaging checks only. The maintainer has not tested installation with game files or gameplay on Linux, SteamOS, or Steam Deck. It is experimental and distributed only through GitHub, not RecompLauncher.
 - The Windows installer can run through Proton and continues if original-icon extraction fails by using XRabbids fallback artwork. This does not establish native Linux support or complete Steam Deck compatibility.
