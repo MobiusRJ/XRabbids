@@ -67,6 +67,7 @@ class Integration(unittest.TestCase):
             (release/'bundle/python/python.exe').write_bytes(b'python')
             (release/'bundle/bin/SDL3.dll').write_bytes(b'dll')
             (release/'bundle/bin/xrabbids-game-launcher.exe').write_bytes(b'launcher')
+            (release/'bundle/bin/astcenc-avx2.exe').write_bytes(b'astcenc fixture')
             (release/'run_game.py').write_text('synthetic launcher')
             src=release/'source'; up=src/'totk-pc-recomp-0.5.1'
             licenses=['LICENSE','tools/vendor/ryujinx/LICENSE.txt','tools/xlate/LICENSE',
@@ -87,6 +88,17 @@ class Integration(unittest.TestCase):
             packer=types.SimpleNamespace(pack=pack)
             prepare_calls = []
             def fake_run(ctx, step, command, cwd=None, env=None):
+                command=[str(part) for part in command]
+                if any(part.endswith('prepare_xrabbids_prompts.py') for part in command):
+                    work=Path(command[command.index('--work')+1]);work.mkdir(parents=True,exist_ok=True)
+                    names=('romfs-patches-xbox','romfs-patches-xbox-label',
+                           'romfs-patches-playstation','romfs-patches-playstation-xbox')
+                    summary={name:{'files':2,'fallback_assets':[],
+                                   'repacked_button_group':{'entries':39,'packed_bytes':180,'range_bytes':200,
+                                                            'slack_bytes':20}}
+                             for name in names}
+                    (work/'prepare-result.json').write_text(json.dumps(summary),encoding='utf-8')
+                    return
                 prepare_calls.append(step)
                 cache=Path(env['TOTK_PIPELINE_CACHE']).parent
                 (cache/'shader-prepared.bin').write_bytes(b'p'*24)
@@ -98,7 +110,9 @@ class Integration(unittest.TestCase):
                     failed[0]=True;raise OSError('simulated failure while publishing')
                 return real_replace(source,target)
             patches=(patch.object(xr_steps,'ROOT',release),patch.object(xr_steps,'SRC',src),
-                     patch.object(xr_steps,'run',fake_run),patch.dict('sys.modules',{'prepare_shaders':seeds,'pack_shader_cache':packer}))
+                     patch.object(xr_steps,'run',fake_run),
+                     patch.dict('sys.modules',{'prepare_shaders':seeds,'pack_shader_cache':packer,
+                                               'prepare_xrabbids_prompts':types.SimpleNamespace()}))
             with patches[0],patches[1],patches[2],patches[3]:
                 with patch.object(transaction.os,'replace',interrupted):
                     self.assertEqual(run_steps([SyntheticCompile(),SyntheticPrepare()],context()),'failed')

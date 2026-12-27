@@ -13,7 +13,7 @@ runs the command-line setup (installer/cli.py) on <release>/game and turns its J
 Exit code: the setup's own (0 done, 1 failed, 2 bad command line, 3 cancelled).
 
 The launcher passes each picked file as one argument (--base=FILE) and leaves out the argument of a file the player did
-not pick, so an update run (the game folder already holds totk-install.json) works without the game files. The game
+not pick, so an update run (the game folder already holds xrabbids-install.json) works without the game files. The game
 language is the `lang` of the game's totk.ini, which the launcher's Language setting writes; without one, the recorded
 language of an earlier install, else the system's (guilogic.default_game_language), as the setup window starts with.
 """
@@ -71,7 +71,7 @@ def game_language(dest):
             lang = None
         if lang:
             return ini.canonical_language(lang)
-    if (Path(dest) / 'totk-install.json').is_file():
+    if (Path(dest) / 'xrabbids-install.json').is_file():
         return None
     return default_game_language(windows_ui_language())
 
@@ -147,11 +147,15 @@ class Translator:
 
 def setup_command(args, root, dest):
     """The command-line setup's argv for this run."""
-    command = [sys.executable, '-m', 'installer', '--root', str(root), '--dest', str(dest)]
+    command = [sys.executable, '-m', 'installer', '--root', str(root), '--dest', str(dest), '--recomplauncher']
     for flag in ('base', 'update', 'keys', 'firmware'):
         value = getattr(args, flag)
         if value:
             command += [f'--{flag}', value]
+    for index in range(1, 5):
+        value = getattr(args, f'dlc{index}', None)
+        if value:
+            command += [f'--dlc{index}', value]
     lang = game_language(dest)
     if lang:
         command += ['--lang', lang]
@@ -199,9 +203,22 @@ def main(argv=None):
     ap.add_argument('--update', help='the update NSP or NSZ')
     ap.add_argument('--keys', help='prod.keys')
     ap.add_argument('--firmware', help='Switch firmware folder, for Chinese and Korean text')
+    for index in range(1, 5):
+        ap.add_argument(f'--dlc{index}', help=f'optional DLC {index} NSP or extracted RomFS folder')
     ap.add_argument('--dlss', action='store_true', help="download NVIDIA's DLSS library")
     ap.add_argument('--fsr', action='store_true', help="download AMD's FSR 4 libraries")
     args = ap.parse_args(argv)
+    # RecompLauncher offers one folder picker. Accept the standard extracted Switch layout
+    # with ExeFS and RomFS directories beneath the selected folder.
+    if args.base and Path(args.base).is_dir():
+        source = Path(args.base)
+        children = {p.name.casefold(): p for p in source.iterdir() if p.is_dir()}
+        exefs = children.get('exefs')
+        romfs = children.get('romfs')
+        if exefs is None or romfs is None:
+            write_line('wrong-input game Select one folder containing both ExeFS and RomFS subfolders.')
+            return 1
+        args.base, args.update, args.keys = str(exefs), str(romfs), None
     sys.stdout.reconfigure(encoding='utf-8')   # the launcher reads UTF-8; a Windows console code page would not be
     return prepare(args)
 

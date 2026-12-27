@@ -34,6 +34,10 @@ static int g_font_bad;
 #include "ui/binds_page.h"
 #include "ui/option_rows.h"
 
+#ifdef MORIA_KINGDOM_BATTLE
+#include "xr_snowdrop_resolution.h"
+#endif
+
 extern "C" {
 #include "amiibo.h"
 #include "cheats.h"
@@ -582,12 +586,16 @@ static void folders_retry(const char *id, int need) {
 // out for each, installer/screens.py ASPECT_SIZES), and the current value when it is another size: any shape from 4:3
 // to 32:9 gets a layout of its own (cfg.c cfg_shape_size).
 static void row_output_res(void) {
+#ifdef MORIA_KINGDOM_BATTLE
+    static const char *const vals[] = {"1920x1080", "2560x1440", "3840x2160"};
+#else
     static const char *const vals[] = {"1280x720", "1600x900", "1920x1080", "2560x1440", "3200x1800", "3840x2160",
                                        "2560x1080", "3440x1440", "3840x1600", "5120x2160", "3840x1080", "5120x1440", "7680x2160",
                                        "1280x800", "1680x1050", "1920x1200", "2560x1600",
                                        "1920x1280", "2160x1440", "2256x1504", "2880x1920", "3000x2000",
                                        "1440x1080", "1600x1200", "2048x1536", "2732x2048",
                                        "2340x1080", "3120x1440", "2400x1080", "3200x1440"};
+#endif
     enum { N = sizeof vals / sizeof *vals };
     char shown[N][32];
     const char *names[N];
@@ -672,7 +680,15 @@ static void row_render_scale(void) {
         snprintf(shown[i], sizeof shown[i], "%s %%", vals[i]);
         names[i] = shown[i];
     }
-    opt_choice_list("TOTK_RENDER_SCALE", UI_MENU_RENDER_SCALE, vals, names, N, UI_MENU_RENDER_SCALE_DESC);
+    int available = N;
+    int selected = -1;
+#ifdef MORIA_KINGDOM_BATTLE
+    unsigned limit = xr_resolution_limit();
+    available = limit == 100 ? 5 : 6;
+    if (cfg_int("TOTK_RENDER_SCALE") > (int)limit) selected = available - 1;
+#endif
+    opt_choice_list("TOTK_RENDER_SCALE", UI_MENU_RENDER_SCALE, vals, names, available,
+                    UI_MENU_RENDER_SCALE_DESC, selected);
 }
 
 static void row_shadow_res(void) {
@@ -926,7 +942,7 @@ static void row_audio_device(void) {
 
 static void tab_sound(float scale) {
     opt_begin("##sound", scale);
-    opt_slider("TOTK_VOLUME", UI_MENU_VOLUME, 0, 100, UI_MENU_VOLUME_DESC, 5, "%.0f %%");
+    opt_slider("TOTK_VOLUME", UI_MENU_VOLUME, 0, 300, UI_MENU_VOLUME_DESC, 1, "%.0f %%");
     opt_slider("TOTK_VOLUME_MUSIC", UI_MENU_VOLUME_MUSIC, 0, 100, UI_MENU_VOLUME_MUSIC_DESC, 5, "%.0f %%");
     opt_slider("TOTK_VOLUME_SFX", UI_MENU_VOLUME_SFX, 0, 100, UI_MENU_VOLUME_SFX_DESC, 5, "%.0f %%");
     opt_slider("TOTK_VOLUME_VOICE", UI_MENU_VOLUME_VOICE, 0, 100, UI_MENU_VOLUME_VOICE_DESC, 5, "%.0f %%");
@@ -1008,6 +1024,7 @@ static void row_quicksave_keys(void) {
 // one. A key the bindings also use says which action it presses. On other game versions the switch and the combo are
 // greyed, and while the hook does not run (the switch off, or on but not yet restarted) the combo is greyed; the key
 // row, which opt_disable_next does not grey, says why in its note.
+#ifndef MORIA_KINGDOM_BATTLE
 static void rows_freecam(void) {
     UiTextId why = rt_game_version != 143 ? UI_MENU_FREECAM_PAD_V143 : UI_MENU_FREECAM_OFF_NOTE;
     if (rt_game_version != 143) opt_disable_next(UI_MENU_FREECAM_PAD_V143);
@@ -1031,6 +1048,7 @@ static void rows_freecam(void) {
                   freecam_available() ? key_taken("TOTK_FREECAM_KEY", note, sizeof note)
                                       : menu_text(why));
 }
+#endif
 
 // The confirmation of "Restart now", over the menu; Cancel has the cursor first. Restart writes totk.ini, then closes
 // the game as Quit does and starts it again (gfx_window_request_restart). It waits while the game writes a save, and
@@ -1077,6 +1095,7 @@ static void rows_gameplay_tweaks(void) {
     opt_toggle("TOTK_GAMEPLAY_TWEAKS_ENABLED", UI_MENU_GAMEPLAY_TWEAKS_ENABLED, UI_MENU_GAMEPLAY_TWEAKS_ENABLED_DESC);
     if (!cfg_bool("TOTK_GAMEPLAY_TWEAKS_ENABLED")) return;
 
+#ifndef MORIA_KINGDOM_BATTLE
     opt_toggle("TOTK_GAMEPLAY_ULTRAHAND_ROTATE", UI_MENU_GAMEPLAY_ULTRAHAND_ROTATE, UI_MENU_GAMEPLAY_ULTRAHAND_ROTATE_DESC);
     opt_toggle("TOTK_GAMEPLAY_ULTRAHAND_C_AXIS", UI_MENU_GAMEPLAY_ULTRAHAND_C_AXIS, UI_MENU_GAMEPLAY_ULTRAHAND_C_AXIS_DESC);
     opt_slider("TOTK_GAMEPLAY_ROTATION_SENSITIVITY", UI_MENU_GAMEPLAY_ROTATION_SENSITIVITY, 0.25f, 4.0f,
@@ -1088,14 +1107,17 @@ static void rows_gameplay_tweaks(void) {
     opt_toggle("TOTK_GAMEPLAY_WEAPON_WHEEL", UI_MENU_GAMEPLAY_WEAPON_WHEEL, UI_MENU_GAMEPLAY_WEAPON_WHEEL_DESC);
     opt_slider("TOTK_GAMEPLAY_WEAPON_SENSITIVITY", UI_MENU_GAMEPLAY_WEAPON_SENSITIVITY, 0.25f, 4.0f,
                UI_MENU_GAMEPLAY_WEAPON_SENSITIVITY_DESC, 0.05f, "%.2fx");
+#endif
     opt_toggle("TOTK_GAMEPLAY_ITEM_WHEEL", UI_MENU_GAMEPLAY_ITEM_WHEEL, UI_MENU_GAMEPLAY_ITEM_WHEEL_DESC);
     opt_slider("TOTK_GAMEPLAY_ITEM_SENSITIVITY", UI_MENU_GAMEPLAY_ITEM_SENSITIVITY, 0.25f, 4.0f,
                UI_MENU_GAMEPLAY_ITEM_SENSITIVITY_DESC, 0.05f, "%.2fx");
     opt_toggle("TOTK_GAMEPLAY_ITEM_AD", UI_MENU_GAMEPLAY_ITEM_AD, UI_MENU_GAMEPLAY_ITEM_AD_DESC);
 
+#ifndef MORIA_KINGDOM_BATTLE
     opt_toggle("TOTK_GAMEPLAY_MAP_ZOOM", UI_MENU_GAMEPLAY_MAP_ZOOM, UI_MENU_GAMEPLAY_MAP_ZOOM_DESC);
     opt_slider("TOTK_GAMEPLAY_MAP_ZOOM_SENSITIVITY", UI_MENU_GAMEPLAY_MAP_ZOOM_SENSITIVITY, 0.25f, 4.0f,
                UI_MENU_GAMEPLAY_MAP_ZOOM_SENSITIVITY_DESC, 0.05f, "%.2fx");
+#endif
 }
 
 static void tab_controls(float scale) {
@@ -1108,6 +1130,22 @@ static void tab_controls(float scale) {
     for (int i = 1; i < 4; i++) if (!strcmp(cfg_value("TOTK_PAD_LAYOUT"), values[i])) selected = i;
     opt_choice_list("TOTK_PAD_LAYOUT", UI_MENU_PAD_LAYOUT, values, labels, 4, UI_MENU_PAD_LAYOUT_DESC,
                     selected, pad_layout_note());
+#ifdef MORIA_KINGDOM_BATTLE
+    static const char *const prompt_values[] = {"nintendo", "xbox", "playstation"};
+    static const UiTextId prompt_ids[] = {UI_MENU_PROMPTS_NINTENDO, UI_MENU_PROMPTS_XBOX,
+                                          UI_MENU_PROMPTS_PLAYSTATION};
+    const char *prompt_names[] = {menu_text(prompt_ids[0]), menu_text(prompt_ids[1]), menu_text(prompt_ids[2])};
+    int prompt_selected = 0;
+    const char *prompt_cfg = cfg_value("TOTK_PROMPTS");
+    for (int i = 1; i < 3; i++) if (!strcmp(prompt_cfg, prompt_values[i])) prompt_selected = i;
+    const char *prompt_folder = input_prompts_folder(input_prompts_pick(prompt_cfg, cfg_value("TOTK_PAD_LAYOUT")),
+                                                     cfg_value("TOTK_PAD_LAYOUT"));
+    const char *prompt_note = !prompt_folder || moria_prompts_available(prompt_folder)
+                                  ? menu_text(UI_MENU_PROMPTS_RESTART)
+                                  : menu_text(UI_MENU_PROMPTS_MISSING);
+    opt_choice_list("TOTK_PROMPTS", UI_MENU_PROMPTS, prompt_values, prompt_names, 3, UI_MENU_PROMPTS_DESC,
+                    prompt_selected, prompt_note);
+#endif
 #else
     static const UiTextId layout[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO, UI_MENU_PAD_LAYOUT_XBOX};
     opt_choice("TOTK_PAD_LAYOUT", UI_MENU_PAD_LAYOUT, layout, 3, UI_MENU_PAD_LAYOUT_DESC, pad_layout_note());
@@ -1147,7 +1185,9 @@ static void tab_controls(float scale) {
     row_quicksave_keys();
     row_walk_key();
     opt_slider("TOTK_WALK_SCALE", UI_MENU_WALK_SCALE, 0.2f, 0.9f, UI_MENU_WALK_SCALE_DESC, 0.01f, "%.2f");
+#ifndef MORIA_KINGDOM_BATTLE
     rows_freecam();
+#endif
     rows_gameplay_tweaks();
     // Analog sticks: one dead zone row per stick, falling back to TOTK_STICK_DEADZONE (both sticks) while unset. With
     // a gamepad connected each row shows its stick's deflection now, before the dead zone: a drifting stick's resting
@@ -1288,7 +1328,10 @@ static void tab_advanced(float scale) {
     opt_choice("TOTK_ASTC_BC", UI_MENU_ASTC_BC, astc_bc, 3, UI_MENU_ASTC_BC_DESC);
 
     opt_group(UI_MENU_GROUP_FIXES);
+#ifndef MORIA_KINGDOM_BATTLE
+    // This guard targets the uniform producer's exact return address in TotK 1.2.1.
     opt_toggle("TOTK_LOD_GUARD", UI_MENU_LOD_GUARD, UI_MENU_LOD_GUARD_DESC);
+#endif
     opt_toggle("TOTK_FIX_C0", UI_MENU_FIX_C0, UI_MENU_FIX_C0_DESC);
     opt_toggle("TOTK_FIX_ZERO", UI_MENU_FIX_ZERO, UI_MENU_FIX_ZERO_DESC);
     opt_toggle("TOTK_BIND_SKIP", UI_MENU_BIND_SKIP, UI_MENU_BIND_SKIP_DESC);
@@ -1754,7 +1797,13 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     char v[8][64];
     snprintf(v[0], sizeof v[0], menu_text(UI_MENU_OV_FMT_SIZE), t->width, t->height);
     snprintf(v[1], sizeof v[1], menu_text(UI_MENU_OV_FMT_SIZE), (unsigned)t->image_w, (unsigned)t->image_h);
-    snprintf(v[2], sizeof v[2], menu_text(UI_MENU_OV_FMT_SCENE), scene[0], scene[1], scene[0] * 100.0 / out[0]);
+#ifdef MORIA_KINGDOM_BATTLE
+    xr_resolution_output(&out[0], &out[1]);
+    if (!xr_resolution_scene(&scene[0], &scene[1]) || !out[0])
+        snprintf(v[2], sizeof v[2], "%s", menu_text(UI_MENU_OV_NONE));
+    else
+#endif
+        snprintf(v[2], sizeof v[2], menu_text(UI_MENU_OV_FMT_SCENE), scene[0], scene[1], scene[0] * 100.0 / out[0]);
     if (t->scaler == 2) {
         int s = cfg_int("TOTK_SHARPNESS");
         snprintf(v[3], sizeof v[3], menu_text(UI_MENU_OV_FMT_FSR), s < 0 ? 0 : s > 100 ? 100 : s);

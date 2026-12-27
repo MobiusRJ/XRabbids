@@ -240,7 +240,10 @@ def find(root=None):
     root = Path(root).resolve() if root else Path(__file__).resolve().parent.parent
     version = root / 'VERSION'
     release = version.read_text(encoding='utf-8').strip() if version.is_file() else 'unknown'
+    python = root / 'bundle' / 'python' / ('python.exe' if WIN else 'bin/python3')
+    xlate = root / 'bundle' / 'shader-tool' / ('totk_xlate.exe' if WIN else 'totk_xlate')
     return Layout(root=root, dev=False, release=release,
-        python=root/'bundle/python/python.exe', tools=root/'reference-tools', recomp=root/'source/totk-pc-recomp-0.5.1/recomp',
+        python=python, tools=root/'reference-tools', recomp=root/'source/totk-pc-recomp-0.5.1/recomp',
         llvm=root/'bundle/llvm', deps=root/'bundle/runtime/deps', runtime=root/'source/totk-pc-recomp-0.5.1/runtime',
-        runtime_lib=None, ninja=root/'bundle/bin/ninja.exe', hactool=None, xlate=root/'bundle/shader-tool/totk_xlate.exe')
+        runtime_lib=None, ninja=root/'bundle/bin'/('ninja'+EXE), hactool=root/'bundle/bin'/('hactool'+EXE), xlate=xlate,
+        sysroot=None if WIN else root/'bundle/llvm/sysroot')

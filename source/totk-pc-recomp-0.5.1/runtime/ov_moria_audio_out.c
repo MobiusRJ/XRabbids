@@ -19,6 +19,8 @@ typedef struct {
     uint64_t guest,event,appended,played,clock_ns,frac;
     uint32_t rate,channels,state;
     SDL_AudioStream *stream;
+    float stream_gain;
+    int stream_gain_valid;
     AudioQueued q[QUEUE_MAX];
     unsigned nq;
     int notified;
@@ -34,6 +36,19 @@ static int trace_sample(uint64_t n){return n<=8 || n%100==0;}
 
 /* Shared with the inherited IAudioDevice mixer (no public header changes). */
 extern void moria_audio_mixer_device_gain(float gain);
+static float master_gain(void) {
+    double pct=cfg_double("TOTK_VOLUME");
+    return (float)((pct<0?0:pct>300?300:pct)*3.0/100.0);
+}
+static double master_setting(void) { double pct=cfg_double("TOTK_VOLUME");return pct<0?0:pct>300?300:pct; }
+static void sync_stream_gain(AudioOut *o) {
+    if(!o->stream)return;
+    float gain=device_gain*master_gain();
+    if(!o->stream_gain_valid||o->stream_gain!=gain){
+        if(!SDL_SetAudioStreamGain(o->stream,gain))rt_fatal("moria audout: SDL gain failed: %s",SDL_GetError());
+        o->stream_gain=gain;o->stream_gain_valid=1;
+    }
+}
 static AudioOut *find(uint64_t guest) {
     for(unsigned i=0;i<OUT_MAX;i++)if(outs[i].guest==guest)return &outs[i];
     return NULL;
@@ -93,11 +108,11 @@ static void open_default_event(Cpu *c) {
     if(sdl_ready<0){const char *mode=cfg_get("TOTK_AUDIO");sdl_ready=((mode&&!strcmp(mode,"none"))||cfg_get("TOTK_AUDIO_OFF"))?0:(SDL_InitSubSystem(SDL_INIT_AUDIO)?1:0);}
     if(sdl_ready){SDL_AudioSpec spec={.format=SDL_AUDIO_S16LE,.channels=channels,.freq=rate};
         o->stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
-        if(o->stream&&!SDL_SetAudioStreamGain(o->stream,device_gain))rt_fatal("moria audout: SDL gain failed: %s",SDL_GetError());
+        sync_stream_gain(o);
     }
     int real=o->stream!=NULL;
     if(!worker_started){if(!plat_thread_spawn(event_worker,NULL,"moria-audout",0))rt_fatal("moria audout: cannot start event worker");worker_started=1;}
-    if(trace_audioout())rt_log("XR_AUDOUT open guest=%#llx gain=%.3f configured_device=%s (AudioOut uses default)",(unsigned long long)guest,(double)device_gain,cfg_get("TOTK_AUDIO_DEVICE")?cfg_get("TOTK_AUDIO_DEVICE"):"default");
+    if(trace_audioout())rt_log("XR_AUDOUT open guest=%#llx game_gain=%.3f menu_pct=%.1f master=%.3f effective=%.3f configured_device=%s (AudioOut uses default)",(unsigned long long)guest,(double)device_gain,master_setting(),(double)master_gain(),(double)(device_gain*master_gain()),cfg_get("TOTK_AUDIO_DEVICE")?cfg_get("TOTK_AUDIO_DEVICE"):"default");
     plat_mutex_unlock(&lock);
     rt_log("moria: AudioOut opened %d Hz %u channels (%s)",rate,channels,real?"SDL3 device":"timed silent fallback");
     rt_log("MORIA_AUDIO_OUT_OPEN_PASS");ret_x(c,0);
@@ -119,7 +134,7 @@ static void append_out(Cpu *c){
     else if(o->nq==QUEUE_MAX)why="queue_full";
     else if(UINT64_MAX-o->appended<size)why="counter_overflow";
     for(unsigned i=0;i<o->nq;i++)if(o->q[i].guest==buf&&!why)why="duplicate_buffer";
-    if(!why&&o->stream&&!SDL_PutAudioStreamData(o->stream,(const void *)(uintptr_t)data,(int)size))why="SDL_PutAudioStreamData";
+    if(!why&&o->stream){sync_stream_gain(o);if(!SDL_PutAudioStreamData(o->stream,(const void *)(uintptr_t)data,(int)size))why="SDL_PutAudioStreamData";}
     int ok=why==NULL;
     if(ok){o->appended+=size;o->q[o->nq++]=(AudioQueued){buf,o->appended};}
     if(trace_audioout()){
@@ -136,7 +151,7 @@ static void append_out(Cpu *c){
                 int v=(int)pcm[i]+256*(int)pcm[i+1];if(v>=32768)v-=65536;
                 unsigned a=(unsigned)(v<0?-v:v);if(a>peak[ch])peak[ch]=a;
             }
-            rt_log("XR_AUDOUT append guest=%#llx seq=%llu bytes=%llu state=%u nq=%u gain=%.3f peak=%u,%u,%u,%u,%u,%u inspected_frames=%llu appended=%llu played=%llu",(unsigned long long)o->guest,(unsigned long long)seq,(unsigned long long)size,o->state,o->nq,(double)device_gain,peak[0],peak[1],peak[2],peak[3],peak[4],peak[5],(unsigned long long)frames,(unsigned long long)o->appended,(unsigned long long)o->played);
+            rt_log("XR_AUDOUT append guest=%#llx seq=%llu bytes=%llu state=%u nq=%u game_gain=%.3f menu_pct=%.1f master=%.3f effective=%.3f peak=%u,%u,%u,%u,%u,%u inspected_frames=%llu appended=%llu played=%llu",(unsigned long long)o->guest,(unsigned long long)seq,(unsigned long long)size,o->state,o->nq,(double)device_gain,master_setting(),(double)master_gain(),(double)(device_gain*master_gain()),peak[0],peak[1],peak[2],peak[3],peak[4],peak[5],(unsigned long long)frames,(unsigned long long)o->appended,(unsigned long long)o->played);
         }
     }
     plat_mutex_unlock(&lock);ret_x(c,(uint64_t)ok);
@@ -149,7 +164,7 @@ static void released_out(Cpu *c){
 static void state_out(Cpu *c){plat_mutex_lock(&lock);uint32_t s=need(c)->state;plat_mutex_unlock(&lock);ret_x(c,s);}
 static void channels_out(Cpu *c){plat_mutex_lock(&lock);uint32_t n=need(c)->channels;plat_mutex_unlock(&lock);ret_x(c,n);}
 static void list_device(Cpu *c){int32_t n=(int32_t)arg_x(c,1);char *out=arg_p(c,0);if(n<=0){ret_x(c,0);return;}if(!out||!mem_guest_readable((uintptr_t)out,256))rt_fatal("moria audout: invalid device name buffer");memset(out,0,256);memcpy(out,DEVICE_NAME,sizeof DEVICE_NAME);ret_x(c,1);}
-static void set_device_volume(Cpu *c){const char *name=arg_p(c,0);float v=arg_s(c,0);if(!name||!mem_guest_readable((uintptr_t)name,256)||strncmp(name,DEVICE_NAME,256)||!isfinite(v)||v<0)rt_fatal("moria audout: invalid device volume request");plat_mutex_lock(&lock);device_gain=v;if(trace_audioout())rt_log("XR_AUDOUT gain=%.3f",(double)v);for(unsigned i=0;i<OUT_MAX;i++)if(outs[i].stream&&!SDL_SetAudioStreamGain(outs[i].stream,v))rt_fatal("moria audout: SDL gain failed");moria_audio_mixer_device_gain(v);plat_mutex_unlock(&lock);}
+static void set_device_volume(Cpu *c){const char *name=arg_p(c,0);float v=arg_s(c,0);if(!name||!mem_guest_readable((uintptr_t)name,256)||strncmp(name,DEVICE_NAME,256)||!isfinite(v)||v<0)rt_fatal("moria audout: invalid device volume request");plat_mutex_lock(&lock);device_gain=v;if(trace_audioout())rt_log("XR_AUDOUT game_gain=%.3f master=%.3f effective=%.3f",(double)v,(double)master_gain(),(double)(v*master_gain()));for(unsigned i=0;i<OUT_MAX;i++)sync_stream_gain(&outs[i]);moria_audio_mixer_device_gain(v);plat_mutex_unlock(&lock);}
 HOST_OVERRIDE("_ZN2nn5audio19OpenDefaultAudioOutEPNS0_8AudioOutEPNS_2os11SystemEventERKNS0_17AudioOutParameterE",open_default_event);
 HOST_OVERRIDE("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE",close_out);
 HOST_OVERRIDE("_ZN2nn5audio13StartAudioOutEPNS0_8AudioOutE",start_out);

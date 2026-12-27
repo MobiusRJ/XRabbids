@@ -13,6 +13,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
+HACTOOL = ROOT / 'bundle' / 'bin' / ('hactool.exe' if os.name == 'nt' else 'hactool')
 SRC = ROOT / 'source'
 UPSTREAM = SRC / 'totk-pc-recomp-0.5.1'
 TOOLS = UPSTREAM / 'tools'
@@ -96,7 +97,7 @@ def extract_control_icon(base: Path, keys_path: Path, dest: Path, work: Path) ->
                 remaining -= len(chunk)
         outdir = private / 'control-romfs'
         env = dict(os.environ, MNG_TITLE_KEYS=str(title_keys))
-        command = [str(ROOT / 'bundle/bin/hactool.exe'), '-x', '-y', '--disablekeywarns', '--suppresskeys',
+        command = [str(HACTOOL), '-x', '-y', '--disablekeywarns', '--suppresskeys',
                    '-k', str(hactool_keys), f'--romfsdir={outdir}', str(nca)]
         result = subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
         # hactool may echo key-shaped fields in diagnostics. Keep only a status line; never persist its raw output.
@@ -154,7 +155,7 @@ def import_base_update(base: Path, update: Path, keys: Path, dest: Path, temp: P
     raw_romfs = stage / 'merged-romfs'
     if raw_romfs.exists():
         shutil.rmtree(raw_romfs)
-    game_extract.merge_update_romfs(base, update, keys, ROOT / 'bundle/bin/hactool.exe', raw_romfs, logdir,
+    game_extract.merge_update_romfs(base, update, keys, HACTOOL, raw_romfs, logdir,
                                     base_title_id=BASE_ID, update_title_id=UPDATE_ID)
     tree = stage / 'romfs-tree'
     if tree.exists():
@@ -180,11 +181,14 @@ def local_romfs_matches(path: Path) -> bool:
         return False
 
 
-def import_dlcs(paths, keys_path: Path, dest: Path, temp: Path, reporter) -> list[dict]:
+def import_dlcs(paths, keys_path: Path, dest: Path, temp: Path, reporter,
+                expected_indices: list[int] | None = None) -> list[dict]:
     """Install the four standalone AOC Data NCAs into the runtime's index-addressed dlc/1..4 roots."""
     paths = [Path(p) for p in paths]
     if not paths:
         return []
+    if expected_indices is not None and len(expected_indices) != len(paths):
+        raise ValueError('DLC expected-index list does not match selected NSP inputs')
     keys_path, dest, temp = map(Path, (keys_path, dest, temp))
     keys = load_keys(keys_path)
     if 'header_key' not in keys:
@@ -201,7 +205,7 @@ def import_dlcs(paths, keys_path: Path, dest: Path, temp: Path, reporter) -> lis
             manifest = {'format': 1, 'game_title_id': BASE_ID, 'dlcs': {}}
     except (OSError, ValueError, TypeError):
         manifest = {'format': 1, 'game_title_id': BASE_ID, 'dlcs': {}}
-    for package in paths:
+    for position, package in enumerate(paths):
         if not package.is_file():
             raise ValueError('A DLC input is not a file')
         with package.open('rb') as stream:
@@ -217,6 +221,8 @@ def import_dlcs(paths, keys_path: Path, dest: Path, temp: Path, reporter) -> lis
             index = int(record['title_id'], 16) - int(BASE_ID, 16) - 0x1000
             if not 1 <= index <= 4:
                 raise ValueError('DLC title ID is outside the four supported AOC indices')
+            if expected_indices is not None and index != expected_indices[position]:
+                raise ValueError(f'Selected DLC {expected_indices[position]} does not match its NSP title ID')
             stat = package.stat()
             existing = manifest['dlcs'].get(str(index), {})
             final = root / str(index)
@@ -249,7 +255,7 @@ def import_dlcs(paths, keys_path: Path, dest: Path, temp: Path, reporter) -> lis
                     remaining -= len(chunk)
             extracted = private / 'romfs'
             env = dict(os.environ, MNG_TITLE_KEYS=str(private / 'title.keys'))
-            command = [str(ROOT / 'bundle/bin/hactool.exe'), '-x', '-y', '--disablekeywarns', '--suppresskeys',
+            command = [str(HACTOOL), '-x', '-y', '--disablekeywarns', '--suppresskeys',
                        '-k', str(private / 'hactool.keys'), f'--romfsdir={extracted}', str(nca)]
             result = subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
             if result.returncode or game_extract.HACTOOL_HASH_FAIL.search(result.stdout + result.stderr):
@@ -365,8 +371,31 @@ def _folder_digest(folder: Path) -> tuple[str, int, int]:
 
 
 def import_extracted_dlcs(source: Path, dest: Path, reporter) -> list[dict]:
-    """Install already-extracted DLC RomFS trees into the runtime's dlc/1..4 roots, without keys."""
-    folders = find_extracted_dlc_folders(source)
+    """Install indexed DLC RomFS trees found under one shared parent folder, without keys."""
+    return _import_extracted_dlc_folders(find_extracted_dlc_folders(source), dest, reporter)
+
+
+def import_extracted_dlc_inputs(inputs: dict[int, Path], dest: Path, reporter) -> list[dict]:
+    """Install independently selected RomFS folders into the DLC slots selected by the caller."""
+    folders: dict[int, Path] = {}
+    for raw_index, raw_folder in sorted(inputs.items()):
+        index = int(raw_index)
+        folder = Path(raw_folder)
+        if not 1 <= index <= 4:
+            raise ValueError('DLC input index must be between 1 and 4')
+        if _is_link(folder):
+            raise ValueError(f'DLC {index} input must not be a symbolic link or junction')
+        folder = folder.resolve()
+        if not folder.is_dir() or not any(p.is_file() for p in folder.rglob('*')):
+            raise ValueError(f'DLC {index} extracted folder does not contain RomFS files')
+        folders[index] = folder
+    return _import_extracted_dlc_folders(folders, dest, reporter)
+
+
+def _import_extracted_dlc_folders(folders: dict[int, Path], dest: Path, reporter) -> list[dict]:
+    """Atomically install already-extracted DLC RomFS trees into dlc/1..4."""
+    if not folders:
+        return []
     dest = Path(dest).resolve()
     root = dest / 'dlc'
     root.mkdir(parents=True, exist_ok=True)

@@ -40,7 +40,7 @@ from . import layout as layouts
 from . import recent
 from . import screens
 from .guilogic import (DONE, FAILED, PENDING, RUNNING, SKIPPED, UI_LANGUAGE_LABELS, UI_LANGUAGES, Catalog, Form, Model,
-                       Process, amount, default_game_language, describe_event, fsr_default, parse_line,
+                       Process, amount, default_game_language, describe_event, parse_line,
                        windows_ui_language)
 
 
@@ -488,7 +488,25 @@ class App:
         self.fill_languages()
         self.apply_source_mode()
         self.vars['dlc'].trace_add('write',lambda *_:self.apply_source_mode())
-        self.dlss_var=tk.BooleanVar(value=False);self.fsr_var=tk.BooleanVar(value=False)
+        # These downloads are optional and can be sizeable. Keep both opt-in; the user sees the
+        # vendor and purpose before choosing either library set.
+        self.dlss_var=tk.BooleanVar(value=False)
+        dlss = ttk.Checkbutton(content, variable=self.dlss_var)
+        self.bind_text(dlss, 'text', 'ui.dlss')
+        dlss.pack(anchor='w', pady=(dpi.px(12), 0))
+        self.fsr_var=tk.BooleanVar(value=False)
+        fsr = ttk.Checkbutton(content, variable=self.fsr_var)
+        self.bind_text(fsr, 'text', 'ui.fsr')
+        fsr.pack(anchor='w', pady=(dpi.px(4), 0))
+        self.details_toggle = ttk.Label(content, style='Link.TLabel', cursor='hand2', takefocus=True)
+        self.bind_text(self.details_toggle, 'text', 'ui.more_details')
+        for seq in ('<Button-1>', '<Return>', '<space>'):
+            self.details_toggle.bind(seq, lambda _e: self.toggle_details())
+        self.details_toggle.pack(anchor='w', pady=(dpi.px(8), 0))
+        self.details = ttk.Frame(content)
+        for id in ('ui.dlss_help', 'ui.fsr_help'):
+            self.label(self.details, id, style='Muted.TLabel', wraplength=WRAP - dpi.px(16),
+                       justify='left').pack(anchor='w', pady=(dpi.px(6), 0))
         self.details_open=False
         return f
 
@@ -883,14 +901,20 @@ class App:
     def start_game(self):
         """Starts the game of the install folder and closes the window."""
         dest = Path(self.vars['dest'].get().strip())
-        launcher = dest / 'XRabbids.exe'
-        exe = dest / 'runtime/python/pythonw.exe'
+        if os.name == 'nt':
+            launcher = dest / 'XRabbids.exe'
+            exe = dest / 'runtime/python/pythonw.exe'
+        else:
+            launcher = dest / 'Jogar_XRabbids.sh'
+            exe = dest / 'runtime/python/bin/python3'
         game = dest / 'run_game.py'
         flags = subprocess.DETACHED_PROCESS if os.name == 'nt' else 0
         if launcher.is_file():
-            subprocess.Popen([str(launcher)], cwd=str(dest), creationflags=flags, close_fds=True)
+            subprocess.Popen([str(launcher)], cwd=str(dest), creationflags=flags, close_fds=True,
+                             start_new_session=os.name != 'nt', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif exe.is_file():
-            subprocess.Popen([str(exe),str(game)], cwd=str(dest), creationflags=flags, close_fds=True)
+            subprocess.Popen([str(exe),str(game)], cwd=str(dest), creationflags=flags, close_fds=True,
+                             start_new_session=os.name != 'nt', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.root.destroy()
 
     def open_folder(self):

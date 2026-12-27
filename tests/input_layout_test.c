@@ -33,7 +33,14 @@ int main(void) {
         input_pad_layout_pick("nintendo", 0) != PAD_LAYOUT_NINTENDO ||
         input_prompts_pick("playstation", "nintendo") != PROMPTS_PLAYSTATION ||
         input_prompts_pick("nintendo", "xbox") != PROMPTS_NINTENDO ||
-        input_prompts_pick("xbox", "nintendo") != PROMPTS_XBOX) return 2;
+        input_prompts_pick("xbox", "nintendo") != PROMPTS_XBOX ||
+        input_prompts_pick("playstation", "xbox") != PROMPTS_PLAYSTATION) return 2;
+    if (input_prompts_folder(PROMPTS_NINTENDO, "nintendo") != NULL ||
+        input_prompts_folder(PROMPTS_NINTENDO, "xbox") != NULL ||
+        strcmp(input_prompts_folder(PROMPTS_XBOX, "nintendo"), "romfs-patches-xbox") ||
+        strcmp(input_prompts_folder(PROMPTS_XBOX, "xbox"), "romfs-patches-xbox-label") ||
+        strcmp(input_prompts_folder(PROMPTS_PLAYSTATION, "nintendo"), "romfs-patches-playstation") ||
+        strcmp(input_prompts_folder(PROMPTS_PLAYSTATION, "xbox"), "romfs-patches-playstation-xbox")) return 4;
     puts("PASS: face buttons and independent symbol selection");
     return 0;
 }

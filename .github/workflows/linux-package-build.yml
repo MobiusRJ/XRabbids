@@ -1,0 +1,42 @@
+name: Linux x86-64 experimental package
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install build utilities
+        run: sudo apt-get update && sudo apt-get install -y binutils git make pkg-config tar xz-utils xvfb xauth fonts-dejavu-core libvulkan1 mesa-vulkan-drivers
+      - name: Check Python source syntax
+        run: python -m compileall -q installer source tools/build_linux_package_xr.py tools/ci_linux_runtime_build.py run_game.py
+      - name: Build Linux AppImage and portable archive
+        run: python tools/build_linux_package_xr.py --out build/linux-package --version 0.3.0
+      - name: Run existing installer mode checks
+        run: python -m unittest discover -s tests -p 'test_install_modes.py'
+      - name: Upload experimental Linux package for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xrabbids-0.3.0-linux-experimental
+          path: |
+            build/linux-package/XRabbids-0.3.0-Linux-x86_64.AppImage
+            build/linux-package/XRabbids-0.3.0-Linux-x86_64.tar.xz
+            build/linux-package/SHA256SUMS-Release-v0.3.0-Linux.txt
+            build/linux-package/linux-package-report.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -4,6 +4,7 @@ A new file starts from totk.ini.example, whose lines are all commented defaults.
 (a Switch language code, runtime/ov_system.c): the last active `lang = ...` line is rewritten in place, else the commented
 `# lang = ...` line of the example is activated, else the line is added to [language] (created at the end if
 missing). Other lines, comments and line order stay as they are.
+XRabbids filters inherited Zelda-only settings from the template for a new file.
 """
 import os
 import re
@@ -21,6 +22,23 @@ NEED_SHARED_FONTS = ('ko', 'zh-Hans', 'zh-Hant')
 ACTIVE = re.compile(r'^(\s*)(?:totk_)?lang(\s*=\s*)(.*?)(\s*)$', re.IGNORECASE)
 COMMENTED = re.compile(r'^\s*[#;]\s*(?:totk_)?lang\s*=.*$', re.IGNORECASE)
 SECTION = re.compile(r'^\s*\[(.*)\]\s*$')
+DEFAULT_KEY = re.compile(r'^\s*(?:[#;]\s*)?(?:totk_)?([a-z0-9_]+)\s*=', re.IGNORECASE)
+ZELDA_ONLY_DEFAULTS = {
+    'freecam_patch', 'freecam_pad', 'freecam_key', 'lod_guard',
+    'gameplay_ultrahand_rotate', 'gameplay_ultrahand_c_axis', 'gameplay_rotation_sensitivity',
+    'gameplay_ultrahand_distance', 'gameplay_distance_sensitivity',
+    'gameplay_weapon_wheel', 'gameplay_weapon_sensitivity',
+    'gameplay_map_zoom', 'gameplay_map_zoom_sensitivity',
+}
+
+
+def xrabbids_example(text):
+    """Filter inherited defaults when creating a new XRabbids configuration."""
+    def keep(line):
+        match = DEFAULT_KEY.match(line)
+        return not match or match[1].lower() not in ZELDA_ONLY_DEFAULTS
+
+    return ''.join(line for line in text.splitlines(keepends=True) if keep(line))
 
 
 def canonical_language(lang):
@@ -71,7 +89,7 @@ def write(dest, lang, example=None):
     if path.is_file():
         text = path.read_text(encoding='utf-8-sig')
     elif example and Path(example).is_file():
-        text = Path(example).read_text(encoding='utf-8')
+        text = xrabbids_example(Path(example).read_text(encoding='utf-8-sig'))
     else:
         text = ''
     new = set_language(text, lang)

@@ -1,0 +1,1 @@
+29 ZIPs CRC OK; 1014 arquivos finais conferidos byte a byte contra último ZIP de origem; CONTINUIDADE.md substituído intencionalmente, original preservado em docs/. 17 scripts Python de raiz e testes passaram AST. Sem execução/compilação Windows. NXNative não baixado (DNS).

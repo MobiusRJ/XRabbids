@@ -1,5 +1,5 @@
 """Re-emit only SDK44 setjmp callers using local original ExeFS. Never overwrite the verified guest archive/sources."""
-import bisect, hashlib, json, pathlib, re, shutil, subprocess, sys
+import bisect, hashlib, json, os, pathlib, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from executar_native_compile import digest, FLAGS, EXPECTED, write_json
 ROOT=pathlib.Path(__file__).resolve().parent
@@ -94,11 +94,14 @@ def remove_entries(data,entries):
         data=data[:head.start()]+f'void {name}(Cpu *c);'.encode()+data[end:]
     return data
 
-def prepare(exefs,gen,archive,out,cc,ar,env,jobs,units,original_key,say):
+def prepare(exefs,gen,archive,out,cc,ar,env,jobs,units,original_key,say,target_flags=(),target_identity=''):
     dest=out/'jump_overlay';dest.mkdir(exist_ok=True)
     reportpath=dest/'overlay.json';overlay=dest/'libmoria_guest_jump.a'
     sourcepaths=[pathlib.Path(__file__),ROOT/'core/xr_jump.h',*sorted((UP/'recomp').glob('*.py'))]
-    key=hashlib.sha256(json.dumps([original_key,digest(archive),[digest(p) for p in sourcepaths],str(cc),FLAGS],sort_keys=True).encode()).hexdigest()
+    compile_flags=[*FLAGS,*target_flags]
+    key_data=[original_key,digest(archive),[digest(p) for p in sourcepaths],str(cc),compile_flags]
+    if target_flags:key_data.append(target_identity)
+    key=hashlib.sha256(json.dumps(key_data,sort_keys=True).encode()).hexdigest()
     members=[p.stem+'.o' for _,p in units]
     try:
         old=json.loads(reportpath.read_text())
@@ -120,12 +123,16 @@ def prepare(exefs,gen,archive,out,cc,ar,env,jobs,units,original_key,say):
     say(f'XRabbids: {len(sites)} callers, {sum(len(s["sites"]) for s in sites)} sites setjmp; recompilando {len(tasks)-1} blocos originais + uma unidade de continuacoes.')
     def compile_one(src):
         obj=src.with_suffix('.o');tmp=src.with_suffix('.tmp.o');tmp.unlink(missing_ok=True)
-        cmd=[str(cc),*FLAGS,'-I',str(RT),'-I',str(gen),'-I',str(ROOT/'core'),'-c',str(src),'-o',str(tmp)]
+        cmd=[str(cc),*compile_flags,'-I',str(RT),'-I',str(gen),'-I',str(ROOT/'core'),'-c',str(src),'-o',str(tmp)]
         log=src.with_suffix('.log');p=subprocess.run(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',timeout=1800)
         log.write_text(subprocess.list2cmdline(cmd)+'\n'+p.stdout,encoding='utf-8')
         if p.returncode or not tmp.is_file():raise RuntimeError('Falha no overlay: '+log.name+'\n'+p.stdout[-4000:])
         with tmp.open('rb') as f:h=f.read(8)
-        if h[:2]!=b'\x64\x86' and not(h[:4]==b'\x00\x00\xff\xff' and h[6:8]==b'\x64\x86'):raise RuntimeError('Objeto overlay nao e COFF x86-64')
+        if os.name=='nt':
+            valid=h[:2]==b'\x64\x86' or (h[:4]==b'\x00\x00\xff\xff' and h[6:8]==b'\x64\x86')
+        else:
+            valid=h[:6]==b'\x7fELF\x02\x01' and h[18:20]==b'\x3e\x00' and h[16:18]==b'\x01\x00'
+        if not valid:raise RuntimeError('Objeto overlay nativo x86-64 inválido para a plataforma')
         tmp.replace(obj);return obj
     with ThreadPoolExecutor(max_workers=min(jobs,len(tasks))) as pool:objs=list(pool.map(compile_one,tasks))
     temp=dest/'libmoria_guest_jump.tmp.a';temp.unlink(missing_ok=True);shutil.copyfile(archive,temp)

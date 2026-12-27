@@ -1,0 +1,209 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "MobiusRJ/XRabbids",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your own copy of Mario + Rabbids Kingdom Battle for Nintendo Switch, compatible with version 1.9.589692. XRabbids accepts NSP/XCI files or extracted ExeFS/RomFS folders.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp",
+            "xci"
+          ],
+          "requires": [
+            "update",
+            "keys"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "ids": [
+          "010067300059A000"
+        ]
+      }
+    },
+    {
+      "id": "update",
+      "label": "Your own Mario + Rabbids update NSP (needed with NSP/XCI input)",
+      "role": "update",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ],
+          "requires": [
+            "keys"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "010067300059A800"
+        ]
+      }
+    },
+    {
+      "id": "keys",
+      "label": "Your own prod.keys (needed with NSP/XCI input)",
+      "role": "key",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dlc1",
+      "label": "Optional Mario + Rabbids DLC 1 NSP or extracted RomFS folder",
+      "role": "dlc",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ],
+          "requires": [
+            "keys"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ]
+    },
+    {
+      "id": "dlc2",
+      "label": "Optional Mario + Rabbids DLC 2 NSP or extracted RomFS folder",
+      "role": "dlc",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ],
+          "requires": [
+            "keys"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ]
+    },
+    {
+      "id": "dlc3",
+      "label": "Optional Mario + Rabbids DLC 3 NSP or extracted RomFS folder",
+      "role": "dlc",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ],
+          "requires": [
+            "keys"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ]
+    },
+    {
+      "id": "dlc4",
+      "label": "Optional Mario + Rabbids DLC 4 NSP or extracted RomFS folder",
+      "role": "dlc",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ],
+          "requires": [
+            "keys"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "XRabbids-RecompLauncher.cmd"
+    ],
+    "args": [
+      "--launcher-prepare",
+      "--base={input:game}",
+      "--update={input:update}",
+      "--keys={input:keys}",
+      "--dlc1={input:dlc1}",
+      "--dlc2={input:dlc2}",
+      "--dlc3={input:dlc3}",
+      "--dlc4={input:dlc4}"
+    ],
+    "options": [
+      {
+        "id": "dlss",
+        "label": "Download NVIDIA DLSS (for DLSS and DLAA scene upscaling)",
+        "gpu": "nvidia",
+        "os": ["windows"],
+        "args": ["--dlss"],
+        "license": {
+          "name": "NVIDIA RTX SDKs license",
+          "url": "https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt"
+        },
+        "default": false
+      },
+      {
+        "id": "fsr",
+        "label": "Download AMD FSR 4 (for supported Radeon GPUs)",
+        "gpu": "amd",
+        "os": ["windows"],
+        "args": ["--fsr"],
+        "license": {
+          "name": "AMD FidelityFX SDK license",
+          "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.4.0/docs/license.md"
+        },
+        "default": false
+      }
+    ],
+    "label": "Importing your game and preparing XRabbids",
+    "done": [
+      "{install}/game/xrabbids-install.json"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": [
+      "XRabbids-RecompLauncher.cmd"
+    ]
+  },
+  "saves": [
+    "{install}/game/profile"
+  ],
+  "folders": {
+    "game": [
+      {
+        "path": "{install}/game"
+      }
+    ]
+  }
+}

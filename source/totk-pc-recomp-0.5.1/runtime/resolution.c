@@ -830,3 +830,69 @@ void res_sizes(unsigned out[2], unsigned scene[2]) {
     out[0] = R.on ? R.ow : BASE_W, out[1] = R.on ? R.oh : BASE_H;
     scene[0] = R.on ? R.sw : SCENE_W, scene[1] = R.on ? R.sh : SCENE_H;
 }
+
+#ifdef MORIA_KINGDOM_BATTLE
+#include "xr_snowdrop_resolution.h"
+
+// Each packed pair is published together to the presentation thread.
+static uint32_t xr_scene_pair;
+static uint32_t xr_output_pair;
+static uint32_t xr_scale_bits;
+
+static unsigned xr_output_width(void) {
+    const char *value = cfg_value("TOTK_OUTPUT_RES");
+    if (!strcmp(value, "3840x2160")) return 3840;
+    if (!strcmp(value, "2560x1440")) return 2560;
+    return 1920;
+}
+
+unsigned xr_resolution_limit(void) {
+    return xr_output_width() >= 2560 ? 100 : 125;
+}
+
+void xr_resolution_output(unsigned *width, unsigned *height) {
+    uint32_t pair = __atomic_load_n(&xr_output_pair, __ATOMIC_ACQUIRE);
+    *width = pair >> 16;
+    *height = pair & 65535u;
+}
+
+void xr_resolution_boot(unsigned *width, unsigned *height) {
+    xr_resolution_output(width, height);
+    if (*width) return;
+    *width = xr_output_width();
+    *height = *width * 9 / 16;
+    const char *value = cfg_value("TOTK_RENDER_SCALE");
+    char *end;
+    unsigned percent = strtoul(value, &end, 10);
+    float scale = 5.0f / 6.0f;
+    if (end != value && !*end && percent >= 25 && percent <= 400) {
+        unsigned max = xr_resolution_limit();
+        scale = (percent > max ? max : percent) / 100.0f;
+    }
+    uint32_t bits;
+    memcpy(&bits, &scale, sizeof bits);
+    __atomic_store_n(&xr_scale_bits, bits, __ATOMIC_RELAXED);
+    __atomic_store_n(&xr_output_pair, (*width << 16) | *height, __ATOMIC_RELEASE);
+    rt_log("Snowdrop: output %ux%u, 3D scale %.1f%%", *width, *height, 100.0 * scale);
+}
+
+unsigned xr_resolution_scale_bits(void) {
+    unsigned w, h;
+    xr_resolution_boot(&w, &h);
+    return __atomic_load_n(&xr_scale_bits, __ATOMIC_RELAXED);
+}
+
+void xr_resolution_record(unsigned width, unsigned height) {
+    if (!width || !height || width > 3840 || height > 2160) return;
+    uint32_t pair = (width << 16) | height;
+    if (__atomic_exchange_n(&xr_scene_pair, pair, __ATOMIC_RELAXED) != pair)
+        rt_log("Snowdrop: guest scene %ux%u", width, height);
+}
+
+int xr_resolution_scene(unsigned *width, unsigned *height) {
+    uint32_t pair = __atomic_load_n(&xr_scene_pair, __ATOMIC_RELAXED);
+    *width = pair >> 16;
+    *height = pair & 65535u;
+    return pair != 0;
+}
+#endif

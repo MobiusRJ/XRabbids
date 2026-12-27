@@ -78,7 +78,7 @@ static _Atomic float device_volume = 1.0f;
 void moria_audio_mixer_device_gain(float gain) { atomic_store(&device_volume, gain); }
 #endif
 
-// TOTK_VOLUME: the player's volume in percent (0..100) on top of the game's own; a live setting (the
+// TOTK_VOLUME: percent of the tested 300% legacy master (0..300); a live setting (the
 // menu), parsed again when cfg_version changes. Render thread only.
 static float host_volume(void) {
     static float v = 1.0f;
@@ -87,7 +87,7 @@ static float host_volume(void) {
     if (ver == seen) return v;
     seen = ver;
     double pct = cfg_double("TOTK_VOLUME");
-    v = (float)((pct < 0 ? 0 : pct > 100 ? 100 : pct) / 100);
+    v = (float)((pct < 0 ? 0 : pct > 300 ? 300 : pct) * 3 / 100);
     return v;
 }
 

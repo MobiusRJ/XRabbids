@@ -282,7 +282,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_MODS_QUICKMENU_DESC] = "The port's fix for the black background of the weapon, shield and material menus "
                                     "at 60 FPS.",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Master volume of the game.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "100% equals the tested 300% volume; each 1% step is 1% of that level.",
     [UI_MENU_VOLUME_MUSIC] = "Music volume", [UI_MENU_VOLUME_MUSIC_DESC] = "Volume of background music.",
     [UI_MENU_VOLUME_SFX] = "SFX volume", [UI_MENU_VOLUME_SFX_DESC] = "Volume of sound effects.",
     [UI_MENU_VOLUME_VOICE] = "Voice volume", [UI_MENU_VOLUME_VOICE_DESC] = "Volume of character voices.",
@@ -326,6 +326,14 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PAD_LAYOUT_XBOX] = "Xbox (A bottom)",
     [UI_MENU_PAD_LAYOUT_IN_USE] = "in use: %s",
     [UI_MENU_PROMPTS] = "Button prompts",
+#ifdef MORIA_KINGDOM_BATTLE
+    [UI_MENU_PROMPTS_DESC] = "The visual symbols shown in the game's prompts, independently of the physical layout "
+                             "above. Nintendo keeps the original symbols; Xbox uses A/B/X/Y, LB/RB/LT/RT, Menu and "
+                             "View; PlayStation uses ○ × △ □, L1/R1/L2/R2, Options and Share. The physical layout "
+                             "still decides which button triggers each action. The game reads symbols at start, so "
+                             "a change takes effect after restart. Individual remaps keep the prompt for the "
+                             "original action.",
+#else
     [UI_MENU_PROMPTS_DESC] = "Which controller's buttons the game's prompts show. Nintendo: the game's own. Xbox: LB, "
                              "RB, LT, RT, Menu, View and a d-pad cross, and A, B, X and Y as labelled on the button "
                              "the layout above presses (with Nintendo (A right) the right button is labelled B, so the "
@@ -335,6 +343,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                              "mouse for the camera. The game reads its prompts at start, so they change after a "
                              "restart. They are part of the game's files, so a button you remap in Controls keeps its "
                              "old prompt on screen.",
+#endif
     [UI_MENU_PROMPTS_NINTENDO] = "Nintendo", [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation", [UI_MENU_PROMPTS_PC] = "PC",
 #ifdef MORIA_KINGDOM_BATTLE
@@ -1547,7 +1556,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_OPERATION_MODE_DESC] = "Se o jogo acha que está no modo TV ou no modo portátil.",
     [UI_MENU_MODE_DOCKED] = "Modo TV", [UI_MENU_MODE_HANDHELD] = "Modo portátil",
 
-    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "Volume geral do jogo.",
+    [UI_MENU_VOLUME] = "Volume", [UI_MENU_VOLUME_DESC] = "100% equivale ao volume testado de 300%; cada ponto vale 1% desse nível.",
     [UI_MENU_VOLUME_MUSIC] = "Volume da música", [UI_MENU_VOLUME_MUSIC_DESC] = "Volume da música de fundo.",
     [UI_MENU_VOLUME_SFX] = "Volume dos efeitos", [UI_MENU_VOLUME_SFX_DESC] = "Volume dos efeitos sonoros.",
     [UI_MENU_VOLUME_VOICE] = "Volume das vozes", [UI_MENU_VOLUME_VOICE_DESC] = "Volume das vozes dos personagens.",
@@ -1875,6 +1884,14 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_HDR_UI] = "Brilho do HUD e do menu",
     [UI_MENU_HDR_UI_DESC] = "Nits do branco do HUD e deste menu.",
     [UI_MENU_PROMPTS] = "Ícones de botões",
+#ifdef MORIA_KINGDOM_BATTLE
+    [UI_MENU_PROMPTS_DESC] = "Define os símbolos exibidos nos avisos, independentemente do layout físico acima. "
+                             "Nintendo mantém os símbolos originais; Xbox usa A/B/X/Y, LB/RB/LT/RT, Menu e View; "
+                             "PlayStation usa ○ × △ □, L1/R1/L2/R2, Options e Share. O layout físico continua "
+                             "decidindo qual botão aciona cada ação. O jogo lê os símbolos ao iniciar, então a "
+                             "alteração vale após reiniciar. Remapeamentos individuais mantêm o símbolo da ação "
+                             "original.",
+#else
     [UI_MENU_PROMPTS_DESC] = "Os botões de qual controle os ícones do jogo mostram. Nintendo: os do próprio jogo. "
                              "Xbox: LB, RB, LT, RT, Menu, Exibir e uma cruz direcional, e A, B, X e Y com a letra do "
                              "botão que o layout acima aperta (com Nintendo (A à direita) o botão da direita tem a "
@@ -1884,6 +1901,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
                              "Espaço, clique esquerdo...) e o mouse para a câmera. O jogo lê os ícones ao iniciar, "
                              "então eles mudam depois de reiniciar. Eles fazem parte dos arquivos do jogo, então um "
                              "botão remapeado em Controles continua com o ícone antigo na tela.",
+#endif
     [UI_MENU_PROMPTS_NINTENDO] = "Nintendo",
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",

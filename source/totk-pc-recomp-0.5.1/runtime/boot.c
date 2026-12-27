@@ -441,6 +441,14 @@ void moria_probe_boot(int run_sdk) {
     if (!run_sdk) return;
     extern void moria_probe_select(int);
     moria_probe_select(run_sdk);
+    // --moria-visual is the live XRabbids launch path. Keep it on the same
+    // graphics-pipeline lifecycle as rt_boot: record pipelines demanded by
+    // this run and prebuild the records collected by earlier runs before the
+    // guest starts. The other probe modes must remain lightweight.
+    if (run_sdk == 10) {
+        vk_pipeline_async_enable();
+        vk_pipeline_prewarm();
+    }
     rt_guest_start_ns=kern_now_ns();
     rt_log("MORIA_SDK_ATTEMPT");
     kern_run_on_guest_main(guest_main);

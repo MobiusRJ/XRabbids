@@ -5,9 +5,20 @@ from .transaction import recover, replace_files
 from .build_launcher import build as build_game_launcher
 from .local_icon import upgrade_legacy_icon, valid_icon
 from .game_import import (extract_control_icon, find_extracted_dlc_folders, import_base_update,
-                          import_dlcs, import_extracted_dlcs)
+                          import_dlcs, import_extracted_dlc_inputs, import_extracted_dlcs)
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 SRC=ROOT/'source'
+WIN=os.name=='nt'
+EXE_SUFFIX='.exe' if WIN else ''
+GAME_EXE='XRabbids'+EXE_SUFFIX
+PYTHON=ROOT/'bundle/python'/('python.exe' if WIN else 'bin/python3')
+CC=ROOT/'bundle/llvm/bin'/('x86_64-w64-mingw32-clang.exe' if WIN else 'clang')
+AR=CC.parent/('llvm-ar.exe' if WIN else 'llvm-ar')
+NINJA=ROOT/'bundle/bin'/('ninja.exe' if WIN else 'ninja')
+HOSTCHECK=ROOT/'bundle/bin'/('xr-hostcheck.exe' if WIN else 'xr-hostcheck')
+XLATE=ROOT/'bundle/shader-tool'/('totk_xlate.exe' if WIN else 'totk_xlate')
+ASTCENC=ROOT/'bundle/bin'/('astcenc-avx2.exe' if WIN else 'astcenc-avx2')
+GAME_LIBS=('SDL3.dll','libopus-0.dll','libiconv-2.dll') if WIN else ('libSDL3.so.0',)
 sys.path.insert(0,str(ROOT));sys.path.insert(0,str(SRC))
 import preflight,romfs_pack,jump_overlay,executar_sdk_constructors as sdk,executar_native_compile as native
 from verificar_integral import summarize
@@ -16,6 +27,28 @@ def digest(p):return native.digest(pathlib.Path(p))
 def fingerprint(*parts):return hashlib.sha256(json.dumps(parts,sort_keys=True,default=str).encode()).hexdigest()
 def tracked_files(root, paths):
     return {p.relative_to(root).as_posix():digest(p) for p in sorted(paths) if p.is_file()}
+
+def extract_control_icon_best_effort(base,keys,dest,work,log):
+    """Extracting the user-specific artwork is optional; never fail an otherwise valid install for it."""
+    try:
+        info=extract_control_icon(base,keys,dest,work)
+    except Exception as exc:
+        # Keep the log useful on Proton without copying local paths or key-related diagnostics into it.
+        log('Ícone original indisponível; o instalador continuará com ícone local válido ou arte do XRabbids. '
+            f'({type(exc).__name__})')
+        return None
+    if info:
+        log('Ícone extraído localmente do Control NCA para esta recompilação.')
+    return info
+
+def upgrade_legacy_icon_best_effort(icon_path,log):
+    """A legacy icon conversion is also optional; preserve the file and allow the normal fallback path."""
+    try:
+        return upgrade_legacy_icon(icon_path)
+    except Exception as exc:
+        log('Falha ao normalizar o ícone local; o instalador continuará com o ícone existente ou a arte do XRabbids. '
+            f'({type(exc).__name__})')
+        return False
 
 def lift_inputs():
     return [SRC/'moria.py',*sorted((SRC/'totk-pc-recomp-0.5.1/recomp').glob('*.py'))]
@@ -28,7 +61,7 @@ def lift_hashes(c):
     if any(not p.is_file() for p in tracked):raise ValueError('Artefatos guest incompletos.')
     return tracked_files(gen,tracked)
 def run(ctx,step,command,cwd=None,env=None):
-    env=env or dict(os.environ,PATH=str(ROOT/'bundle/llvm/bin')+os.pathsep+os.environ.get('PATH',''))
+    env=env or dict(os.environ,PATH=os.pathsep.join((str(CC.parent),str(PYTHON.parent),os.environ.get('PATH',''))))
     p=subprocess.Popen([str(x) for x in command],cwd=cwd or SRC,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace')
     try:
         for line in p.stdout:
@@ -49,8 +82,8 @@ def paths(ctx):
     return base,romfs
 def host_info():
     env={k:v for k,v in os.environ.items() if not k.startswith(('VK_LAYER_','VK_LOADER_','VK_VALIDATION_')) and k!='VK_INSTANCE_LAYERS'}
-    exe=ROOT/'bundle/bin/xr-hostcheck.exe';manifest=json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8'))
-    if not exe.is_file() or digest(exe)!=manifest.get('bundle/bin/xr-hostcheck.exe'):raise ValueError('Verificador de hardware ausente ou corrompido.')
+    exe=HOSTCHECK;manifest=json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8'))
+    if not exe.is_file() or digest(exe)!=manifest.get(exe.relative_to(ROOT).as_posix()):raise ValueError('Verificador de hardware ausente ou corrompido.')
     p=subprocess.run([str(exe)],env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=30)
     if p.returncode:raise ValueError('Falha ao verificar processador e Vulkan.')
     h=json.loads(p.stdout)
@@ -90,8 +123,10 @@ class Check(Step):
         exefs,romfs=paths(ctx);dest=ctx.dest
         recover(dest)
         sources=[pathlib.Path(p).resolve() for p in (ctx.options.base,ctx.options.update,
-                  getattr(ctx.options,'keys',None),getattr(ctx.options,'dlc_dir',None)) if p]
-        if any(dest==p or dest in p.parents or p in dest.parents for p in (*sources,ROOT)):raise ValueError('Escolha um destino separado do setup e das pastas originais.')
+                  getattr(ctx.options,'keys',None),getattr(ctx.options,'dlc_dir',None),
+                  *(getattr(ctx.options,f'dlc{i}',None) for i in range(1,5))) if p]
+        launcher_dest=bool(getattr(ctx.options,'recomplauncher',False) and dest.parent==ROOT and dest.name=='game')
+        if any(dest==p or dest in p.parents or (p in dest.parents and not (launcher_dest and p==ROOT)) for p in (*sources,ROOT)):raise ValueError('Escolha um destino separado do setup e das pastas originais.')
         manifest=json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8'))
         for name,h in manifest.items():
             p=ROOT.joinpath(*pathlib.PurePosixPath(name).parts)
@@ -106,6 +141,10 @@ class Check(Step):
             ctx.reporter.log('NSP validados: Title ID %s, jogo %s, ExeFS %s, RomFS %d arquivos.' %
                              (result['title_id'],result['version'],result['exefs_sha256'][:16],result['romfs_files']))
         dlc_dir=pathlib.Path(ctx.options.dlc_dir).resolve() if getattr(ctx.options,'dlc_dir',None) else None
+        selected_dlc_inputs={i:pathlib.Path(value).resolve() for i in range(1,5)
+                             if (value:=getattr(ctx.options,f'dlc{i}',None)) is not None}
+        if dlc_dir and selected_dlc_inputs:
+            raise ValueError('Use either the shared DLC folder or the independent DLC slots, not both.')
         if dlc_dir:
             if not dlc_dir.is_dir():raise ValueError('A pasta selecionada para as DLCs não existe.')
             packages=sorted(dlc_dir.glob('*.nsp'))
@@ -119,15 +158,32 @@ class Check(Step):
                 import_extracted_dlcs(dlc_dir,dest,ctx.reporter)
             else:
                 raise ValueError('A pasta precisa conter NSPs de DLC ou subpastas extraídas 1–4 / Title IDs AOC.')
+        if selected_dlc_inputs:
+            nsp_inputs=[]
+            nsp_indices=[]
+            folder_inputs={}
+            for index,path in sorted(selected_dlc_inputs.items()):
+                if path.is_file():
+                    if path.suffix.casefold()!='.nsp':
+                        raise ValueError(f'DLC {index} must be an NSP file or an extracted RomFS folder.')
+                    nsp_inputs.append(path);nsp_indices.append(index)
+                elif path.is_dir():
+                    folder_inputs[index]=path
+                else:
+                    raise ValueError(f'DLC {index} input does not exist or is not accessible.')
+            if nsp_inputs:
+                if keys is None or not keys.is_file():
+                    raise ValueError('Selected DLC NSP files require the user\'s prod.keys file.')
+                import_dlcs(nsp_inputs,keys,dest,ctx.temp,ctx.reporter,expected_indices=nsp_indices)
+            if folder_inputs:
+                import_extracted_dlc_inputs(folder_inputs,dest,ctx.reporter)
         # Re-extract the local game icon from the user's base package in this build run, immediately before
         # compilation. Never put Control NCA artwork in the project tree or release archives.
         icon_path=dest/'user-assets/game-icon.ico'
         before=digest(icon_path) if valid_icon(icon_path) else None
-        if base and base.is_file() and keys and keys.is_file():
-            icon_info=extract_control_icon(base,keys,dest,ctx.temp/'compile-icon')
-            if icon_info:
-                ctx.reporter.log('Ícone extraído localmente do Control NCA para esta recompilação.')
-        if upgrade_legacy_icon(icon_path):
+        if WIN and base and base.is_file() and keys and keys.is_file():
+            extract_control_icon_best_effort(base,keys,dest,ctx.temp/'compile-icon',ctx.reporter.log)
+        if upgrade_legacy_icon_best_effort(icon_path,ctx.reporter.log):
             metadata=icon_path.with_name('game-icon-source.json')
             try:
                 source=json.loads(metadata.read_text(encoding='utf-8'))
@@ -215,7 +271,7 @@ class Lift(Step):
                     return {'file_hashes':hashes}
             except (OSError,ValueError,KeyError,TypeError):
                 pass
-        run(c,self.id,[ROOT/'bundle/python/python.exe',SRC/'moria.py','--exefs',paths(c)[0],'--out',genroot(c),'--full','--jobs','2'])
+        run(c,self.id,[PYTHON,SRC/'moria.py','--exefs',paths(c)[0],'--out',genroot(c),'--full','--jobs','2'])
         result=summarize(json.loads((genroot(c)/'diagnostico.json').read_text(encoding='utf-8')))
         if not result['generation_complete'] or result['requires_unsupported_review']:raise ValueError('Geração guest incompleta.')
         return {'functions':result['totals']['functions'],'file_hashes':lift_hashes(c)}
@@ -227,32 +283,42 @@ class Compile(Step):
         user_icon=c.dest/'user-assets/game-icon.ico'
         local_icon_hash=digest(user_icon) if valid_icon(user_icon) else digest(runtime/'xrabbids.ico')
         manifest=json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8'))
-        tools={name:sha for name,sha in manifest.items() if name.startswith(('bundle/llvm/','bundle/runtime/deps/')) or name=='bundle/bin/ninja.exe'}
-        scripts=[SRC/n for n in ('executar_native_compile.py','executar_sdk_constructors.py','jump_overlay.py')]
+        ninja_name=NINJA.relative_to(ROOT).as_posix()
+        tools={name:sha for name,sha in manifest.items() if name.startswith(('bundle/llvm/','bundle/runtime/deps/')) or name==ninja_name}
+        scripts=[SRC/n for n in ('executar_native_compile.py','executar_sdk_constructors.py','jump_overlay.py','xr_snowdrop_overlays.py')]
         scripts += [runtime.parent/'tools'/n for n in ('build_game.py','romfs_index.py')]
         icon_scripts=[ROOT/'installer'/name for name in ('local_icon.py','game_import.py','icon_to_png.ps1')]
-        return fingerprint('compile-v6-control-nca-icon',c.keys['lift'],c.layout.release,inputs,local_icon_hash,tools,
+        return fingerprint('compile-v7-linux-native-control-nca-icon',c.keys['lift'],c.layout.release,inputs,local_icon_hash,tools,
                            tracked_files(SRC,scripts),tracked_files(ROOT,icon_scripts))
     def current(self,c,r):
-        p=c.dest/'app/XRabbids.exe'
+        p=c.dest/'app'/GAME_EXE
         index=c.dest/'app/romfs-index.bin'
-        return p.is_file() and index.is_file() and sdk.pe64(p) and digest(p)==r.get('sha256') and digest(index)==r.get('index_sha256')
+        return p.is_file() and index.is_file() and sdk.native_x64(p) and digest(p)==r.get('sha256') and digest(index)==r.get('index_sha256')
     def run(self,c):
-        exefs,_=paths(c);gen=generated(c);out=native_dir(c);out.mkdir(parents=True,exist_ok=True);cc=ROOT/'bundle/llvm/bin/x86_64-w64-mingw32-clang.exe';jobs=max(1,min(6,(os.cpu_count() or 2)//2))
-        run(c,self.id,[ROOT/'bundle/python/python.exe',SRC/'executar_native_compile.py','--gen',gen,'--compiler',cc,'--out',out,'--jobs',str(jobs)])
+        exefs,_=paths(c);gen=generated(c);out=native_dir(c);out.mkdir(parents=True,exist_ok=True);cc=CC;jobs=max(1,min(6,(os.cpu_count() or 2)//2))
+        sysroot=getattr(c.layout,'sysroot',None) if not WIN else None
+        if sysroot and not pathlib.Path(sysroot).is_dir():raise ValueError('Sysroot Linux do bundle está ausente ou incompleto.')
+        sysroot_files=sorted((name,sha) for name,sha in json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8')).items()
+                             if name.startswith('bundle/llvm/sysroot/'))
+        sysroot_id=fingerprint(sysroot_files) if sysroot else ''
+        native_args=[PYTHON,SRC/'executar_native_compile.py','--gen',gen,'--compiler',cc,'--out',out,'--jobs',str(jobs)]
+        if sysroot:native_args += ['--sysroot',sysroot,'--sysroot-id',sysroot_id]
+        run(c,self.id,native_args)
         info=json.loads((out/'native_compile.json').read_text());units,_=native.load_units(gen,False)
         env=dict(os.environ,PATH=str(cc.parent)+os.pathsep+os.environ.get('PATH',''))
-        overlay,_=jump_overlay.prepare(exefs,gen,out/'libmoria_guest.a',out,cc,cc.parent/'llvm-ar.exe',env,jobs,units,info['build_key'],c.reporter.log)
+        target_flags=[] if WIN else ['--target=x86_64-linux-gnu']+([f'--sysroot={pathlib.Path(sysroot).resolve()}'] if sysroot else [])
+        overlay,_=jump_overlay.prepare(exefs,gen,out/'libmoria_guest.a',out,cc,AR,env,jobs,units,info['build_key'],c.reporter.log,target_flags,sysroot_id)
         build=app(c);build.mkdir(parents=True,exist_ok=True)
         user_icon=c.dest/'user-assets/game-icon.ico'
-        exe,_=sdk.plan(gen,overlay,build,cc,ROOT/'bundle/runtime/deps',ROOT/'bundle/bin/ninja.exe',jobs,cache(c),
-                       local_icon=user_icon if valid_icon(user_icon) else None)
-        run(c,self.id,[ROOT/'bundle/bin/ninja.exe','-f',build/'build.ninja','-j',str(jobs)],SRC/'totk-pc-recomp-0.5.1')
-        if not sdk.pe64(exe):raise ValueError('Executável inválido.')
-        shutil.copy2(exe,build/'XRabbids.exe')
+        exe,_=sdk.plan(gen,overlay,build,cc,c.layout.deps,NINJA,jobs,cache(c),sysroot=sysroot,sysroot_id=sysroot_id,
+                       local_icon=user_icon if WIN and valid_icon(user_icon) else None)
+        run(c,self.id,[NINJA,'-f',build/'build.ninja','-j',str(jobs)],SRC/'totk-pc-recomp-0.5.1')
+        if not sdk.native_x64(exe):raise ValueError('Executável nativo x86-64 inválido.')
+        shutil.copy2(exe,build/GAME_EXE)
+        if not WIN:(build/GAME_EXE).chmod(0o755)
         index=build/'romfs-index.bin'
         if not index.is_file():raise ValueError('Índice do RomFS não foi gerado.')
-        return {'sha256':digest(build/'XRabbids.exe'),'index_sha256':digest(index)}
+        return {'sha256':digest(build/GAME_EXE),'index_sha256':digest(index)}
 class Prepare(Step):
     id='prepare'
     def key(self,c):
@@ -263,7 +329,8 @@ class Prepare(Step):
         manifest=json.loads((ROOT/'bundle-manifest.json').read_text(encoding='utf-8'))
         translator={name:sha for name,sha in manifest.items() if name.startswith(('bundle/shader-tool/','bundle/dotnet/'))}
         c.shader_devices=host_info()['devices']
-        shader_scripts=[p for p in shaders.glob('*.py') if p.name!='prepare_prompts.py']
+        shader_scripts=[p for p in shaders.glob('*.py') if p.name not in {
+            'prepare_prompts.py','prepare_xrabbids_prompts.py','snowdrop_prompt_assets.py','snowdrop_sdf.py','tegra_swizzle.py'}]
         shader_runtime=tracked_files(runtime,gpu_inputs)
         # VolumeDelta changes CPU staging copies; it does not alter translated shader code or Vulkan pipeline ABI.
         # Map this exact source pair to alpha.2's texture source hash so compatible shader/pipeline caches survive.
@@ -271,27 +338,35 @@ class Prepare(Step):
             shader_runtime['vk_texture.c']='763aaa4bde0e68857c2f5ec1e9ae5918f44e5d96e8d24063aeac7dbffb2869d1'
         c.shader_key=fingerprint('xr-shaders-v1',c.keys['extract'],tracked_files(shaders,shader_scripts),
                                  shader_runtime,translator,c.shader_devices)
-        launcher=ROOT/'bundle/bin/xrabbids-game-launcher.exe'
+        launcher=ROOT/'bundle/bin/xrabbids-game-launcher.exe' if WIN else None
         game_icon=c.dest/'user-assets/game-icon.ico'
-        launcher_sources=[ROOT/'installer/game-launcher/game_launcher.c',
+        launcher_sources=([ROOT/'installer/game-launcher/game_launcher.c',
                           ROOT/'installer/game-launcher/game_launcher.rc',
                           ROOT/'installer/build_launcher.py',ROOT/'installer/local_icon.py',
-                          ROOT/'installer/game_import.py']
+                          ROOT/'installer/game_import.py'] if WIN else [ROOT/'run_game.py',ROOT/'installer/xr_steps.py'])
         local_icon_hash=digest(game_icon) if valid_icon(game_icon) else 'project-fallback'
+        prompt_tools=[shaders/'prepare_xrabbids_prompts.py',shaders/'prompt_typography_masks.py',
+                      shaders/'snowdrop_prompt_assets.py',
+                      shaders/'snowdrop_sdf.py',shaders/'tegra_swizzle.py',shaders/'TEGRA-SWIZZLE-MIT-LICENSE.txt']
+        prompt_encoder=ASTCENC
         mods_inputs=[]
         mods=c.dest/'mods'
         if mods.is_dir():
-            suffix=pathlib.PurePosixPath('romfs/moria/sdf/nx/data/sdf-A-0208.sdfdata').parts
-            for p in mods.rglob('sdf-A-0208.sdfdata'):
-                if not p.is_file():continue
+            suffixes=(pathlib.PurePosixPath('romfs/moria/sdf/nx/data/sdf-A-0208.sdfdata').parts,
+                      pathlib.PurePosixPath('romfs/moria/sdf/nx/data/sdf.sdftoc').parts)
+            for p in mods.rglob('*'):
+                if not p.is_file() or p.name not in ('sdf-A-0208.sdfdata','sdf.sdftoc'):continue
                 parts=p.relative_to(mods).as_posix().split('/')
-                if tuple(parts[-len(suffix):])==suffix and ('romfs' in parts or 'romfslite' in parts):
+                if any(tuple(parts[-len(suffix):])==suffix and ('romfs' in parts or 'romfslite' in parts)
+                       for suffix in suffixes):
                     mods_inputs.append(p)
         ini_file=app(c)/'totk.ini'
         if ini_file.is_file():mods_inputs.append(ini_file)
-        return fingerprint('prepare-v7-beta2-local-control-icon',c.shader_key,c.keys['compile'],digest(ROOT/'run_game.py'),
-                           digest(launcher) if launcher.is_file() else 'missing-game-launcher',
+        return fingerprint('prepare-v8-local-snowdrop-prompts',c.shader_key,c.keys['compile'],digest(ROOT/'installer/xr_steps.py'),
+                           digest(ROOT/'run_game.py'),
+                            digest(launcher) if launcher and launcher.is_file() else 'native-launcher-script',
                            tracked_files(ROOT,launcher_sources),tracked_files(c.dest,mods_inputs),
+                           tracked_files(ROOT,prompt_tools),digest(prompt_encoder) if prompt_encoder.is_file() else 'missing-astcenc',
                            local_icon_hash,manifest)
 
     def shaders_current(self,c,r):
@@ -313,7 +388,7 @@ class Prepare(Step):
         return self.shaders_current(c,r)
     def run(self,c):
         sys.path.insert(0,str(ROOT/'reference-tools'))
-        import prepare_shaders,pack_shader_cache
+        import prepare_shaders,pack_shader_cache,prepare_xrabbids_prompts
         stage=pathlib.Path(tempfile.mkdtemp(prefix='xr-prepare-',dir=c.dest/'work'))
         stage_cache=c.dest/'work/shader-prepare'/c.shader_key
         old=c.record(self.id)
@@ -324,11 +399,11 @@ class Prepare(Step):
             stage_cache.mkdir(parents=True,exist_ok=True)
         if not keep_shaders and not c.will_run('compile'):
             app(c).mkdir(parents=True,exist_ok=True)
-            for name in ('XRabbids.exe','romfs-index.bin'):
+            for name in (GAME_EXE,'romfs-index.bin'):
                 source=c.dest/'app'/name
                 if not source.is_file():raise ValueError('Arquivo do aplicativo ausente: '+name)
                 shutil.copy2(source,app(c)/name)
-        dlls=('SDL3.dll','libopus-0.dll','libiconv-2.dll')
+        dlls=GAME_LIBS
         if not keep_shaders:
             for name in dlls:
                 source=ROOT/'bundle/bin'/name
@@ -348,14 +423,51 @@ class Prepare(Step):
         for f,name in ((SRC/'totk-pc-recomp-0.5.1/LICENSE','TOTK-LICENSE.txt'),(ROOT/'TOTK-0.5.2-LICENSE.txt','TOTK-installer-LICENSE.txt'),(ROOT/'NXNative-LICENSE.txt','NXNative-LICENSE.txt'),(SRC/'totk-pc-recomp-0.5.1/tools/vendor/ryujinx/LICENSE.txt','Ryujinx-LICENSE.txt'),(SRC/'totk-pc-recomp-0.5.1/tools/xlate/LICENSE','Translator-LICENSE.txt'),(SRC/'totk-pc-recomp-0.5.1/runtime/third_party/imgui/LICENSE.txt','ImGui-LICENSE.txt'),(SRC/'totk-pc-recomp-0.5.1/runtime/third_party/FidelityFX/LICENSE.txt','FidelityFX-runtime-LICENSE.txt'),(SRC/'totk-pc-recomp-0.5.1/runtime/ui/fonts/LICENSE-Roboto.txt','Roboto-LICENSE.txt'),(SRC/'totk-pc-recomp-0.5.1/tools/vendor/ryujinx/src/Spv.Generator/LICENSE','Spv-Generator-LICENSE.txt')):add(f,pathlib.Path('runtime/licenses')/name)
         for directory in ('profile','cache','mods','dlc','prompts'):
             (c.dest/directory).mkdir(exist_ok=True)
-        # Beta.1 keeps Nintendo's original symbols. Do not generate or stage experimental prompt overlays.
-        # Runtime deliberately ignores the legacy preference and any packages left by earlier installs.
+        # Build the four visual-style/physical-layout combinations from this install's RomFS cache and enabled mods.
+        # The source package carries only the encoder and scripts; generated Snowdrop assets remain install-local.
+        prompt_root=stage/'prompts'
+        prompt_work=c.dest/'work/prompt-prepare'
+        prompt_encoder=ASTCENC
+        if not prompt_encoder.is_file():raise ValueError('ARM astcenc is missing; prompt overlays were not prepared.')
+        prompt_cmd=[PYTHON,ROOT/'reference-tools/prepare_xrabbids_prompts.py',
+                    '--romfs',cache(c),'--out',prompt_root,'--astcenc',prompt_encoder,
+                    '--mods',c.dest/'mods','--ini',app(c)/'totk.ini','--work',prompt_work]
+        try:
+            run(c,self.id,prompt_cmd,ROOT,dict(os.environ,PATH=str(PYTHON.parent)+os.pathsep+os.environ.get('PATH','')))
+            prompt_summary=json.loads((prompt_work/'prepare-result.json').read_text(encoding='utf-8'))
+            if len(prompt_summary)!=4 or any(
+                    item.get('files')!=2 or item.get('fallback_assets') or
+                    item.get('repacked_button_group',{}).get('entries')!=39 or
+                    item.get('repacked_button_group',{}).get('packed_bytes',1)>
+                    item.get('repacked_button_group',{}).get('range_bytes',0) or
+                    item.get('repacked_button_group',{}).get('slack_bytes',-1)<0
+                    for item in prompt_summary.values()):
+                raise ValueError('Xbox/PlayStation prompt packages are incomplete; Prepare stopped before replacing installed files.')
+            for name,item in prompt_summary.items():
+                group=item['repacked_button_group']
+                c.reporter.log('Prompts %s: SDF data and table validated; %d bytes packed in a %d-byte safe range '
+                        '(%d free; %s).%s' %
+                        (name,group['packed_bytes'],group['range_bytes'],group['slack_bytes'],
+                         'relocated to an unreferenced SDF gap' if group.get('relocated') else 'kept in its original range',
+                         ' Merged mods: '+', '.join(item['merged_mods']) if item.get('merged_mods') else ''))
+        finally:
+            # The work folder contains temporary decoded textures from local game files.
+            shutil.rmtree(prompt_work,ignore_errors=True)
         (stage/'installation.json').write_text(json.dumps({'version':c.layout.release,'game_version':'1.9.589692','exefs':str(paths(c)[0]),'romfs_cache':str(cache(c))},indent=2),encoding='utf-8')
-        (stage/'Jogar_XRabbids.bat').write_text('@echo off\r\n"%~dp0runtime\\python\\pythonw.exe" "%~dp0run_game.py"\r\n',encoding='ascii')
-        (stage/'Jogar_FMV_Audio_Diagnostic.bat').write_text('@echo off\r\n"%~dp0runtime\\python\\pythonw.exe" "%~dp0run_game.py" --audio-trace\r\n',encoding='ascii')
-        launcher=ROOT/'bundle/bin/xrabbids-game-launcher.exe'
-        if not launcher.is_file():raise ValueError('Launcher nativo do XRabbids ausente.')
-        launcher_info=build_game_launcher(ROOT,c.dest,stage/'XRabbids.exe',launcher)
+        if WIN:
+            (stage/'Jogar_XRabbids.bat').write_text('@echo off\r\n"%~dp0runtime\\python\\pythonw.exe" "%~dp0run_game.py"\r\n',encoding='ascii')
+            (stage/'Jogar_FMV_Audio_Diagnostic.bat').write_text('@echo off\r\n"%~dp0runtime\\python\\pythonw.exe" "%~dp0run_game.py" --audio-trace\r\n',encoding='ascii')
+            launcher=ROOT/'bundle/bin/xrabbids-game-launcher.exe'
+            if not launcher.is_file():raise ValueError('Launcher nativo do XRabbids ausente.')
+            launcher_info=build_game_launcher(ROOT,c.dest,stage/GAME_EXE,launcher)
+        else:
+            launch_text='#!/bin/sh\nset -eu\nHERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\nexec "$HERE/runtime/python/bin/python3" "$HERE/run_game.py" "$@"\n'
+            diag_text=launch_text.replace('"$HERE/run_game.py" "$@"','"$HERE/run_game.py" --audio-trace "$@"')
+            (stage/'Jogar_XRabbids.sh').write_text(launch_text,encoding='utf-8')
+            (stage/'Jogar_FMV_Audio_Diagnostic.sh').write_text(diag_text,encoding='utf-8')
+            (stage/'Jogar_XRabbids.sh').chmod(0o755)
+            (stage/'Jogar_FMV_Audio_Diagnostic.sh').chmod(0o755)
+            launcher_info={'sha256':digest(stage/GAME_EXE),'icon':'project-fallback'}
         if launcher_info.get('icon')=='control-nca':
             (stage/'user-assets').mkdir(parents=True,exist_ok=True)
             shutil.copy2(c.dest/'user-assets/game-icon.ico',stage/'user-assets/game-icon.ico')
@@ -382,12 +494,14 @@ class Prepare(Step):
                     'seed-answers.bin','seed-programs.bin','shader-prepared.bin','shader-cache.pack','pipeline-cache.bin'
                 ):
                     add(source,pathlib.Path('cache')/source.relative_to(stage_cache))
-        result.update(shader_key=c.shader_key,launcher_sha256=digest(stage/'Jogar_XRabbids.bat'))
+        main_launcher='Jogar_XRabbids.bat' if WIN else 'Jogar_XRabbids.sh'
+        diag_launcher='Jogar_FMV_Audio_Diagnostic.bat' if WIN else 'Jogar_FMV_Audio_Diagnostic.sh'
+        result.update(shader_key=c.shader_key,launcher_sha256=digest(stage/main_launcher))
         result['game_launcher_sha256']=launcher_info['sha256']
-        result['audio_diagnostic_launcher_sha256']=digest(stage/'Jogar_FMV_Audio_Diagnostic.bat')
+        result['audio_diagnostic_launcher_sha256']=digest(stage/diag_launcher)
         for source in stage.rglob('*'):
             if source.is_file() and source.name!='prepare-result.json':add(source,source.relative_to(stage))
-        for name in ('XRabbids.exe','romfs-index.bin'):
+        for name in (GAME_EXE,'romfs-index.bin'):
             source=(app(c) if c.will_run('compile') else c.dest/'app')/name
             add(source,pathlib.Path('app')/name)
         for name in dlls:
@@ -418,11 +532,11 @@ class Prepare(Step):
         c.reporter.log('Snowdrop seed: %d programs' % inventory['programs'])
         shaders=stage_cache/'shaders';shaders.mkdir(exist_ok=True)
         env={k:v for k,v in os.environ.items() if not k.startswith(('TOTK_','VK_LAYER_','VK_LOADER_','VK_VALIDATION_')) and k!='VK_INSTANCE_LAYERS'}
-        translator=ROOT/'bundle/shader-tool/totk_xlate.exe'
-        env.update({'PATH':str(app(c))+os.pathsep+env.get('PATH',''), 'DOTNET_ROOT':str(ROOT/'bundle/dotnet'), 'DOTNET_ROOT_X64':str(ROOT/'bundle/dotnet'),
-            'DOTNET_MULTILEVEL_LOOKUP':'0', 'TOTK_GPU':'vulkan', 'TOTK_XLATE':str(translator), 'TOTK_XLATE_ID':(translator.parent/'totk_xlate.id').read_text().strip(),
+        translator=XLATE
+        env.update({'PATH':str(app(c))+os.pathsep+env.get('PATH',''), 'TOTK_GPU':'vulkan', 'TOTK_XLATE':str(translator), 'TOTK_XLATE_ID':(translator.parent/'totk_xlate.id').read_text().strip(),
             'TOTK_SHADER_CACHE':str(shaders), 'TOTK_PIPELINE_CACHE':str(stage_cache/'pipeline-cache.bin'), 'TOTK_PREWARM_XLATE':'4'})
-        run(c,self.id,[app(c)/'XRabbids.exe','--prepare-shaders'],app(c),env)
+        if WIN:env.update({'DOTNET_ROOT':str(ROOT/'bundle/dotnet'),'DOTNET_ROOT_X64':str(ROOT/'bundle/dotnet'),'DOTNET_MULTILEVEL_LOOKUP':'0'})
+        run(c,self.id,[app(c)/GAME_EXE,'--prepare-shaders'],app(c),env)
         prepared=stage_cache/'shader-prepared.bin'
         if not prepared.is_file() or prepared.stat().st_size<=16:raise RuntimeError('Preparação dos shaders não produziu variantes.')
         pipeline=stage_cache/'pipeline-cache.bin'

@@ -1,0 +1,187 @@
+# XRabbids 0.1.0-alpha.4
+
+O áudio dos FMVs foi corrigido e validado em gameplay real. O vídeo de abertura reproduz áudio normalmente. O vídeo final ainda não foi testado porque não concluí a campanha. Os vídeos não permitem ser pulados originalmente, portanto não implemente essa funcionalidade.
+
+Vamos consolidar as correções e preparar uma nova versão completa do instalador.
+
+## 1. Consolidação do áudio
+
+- Incorpore ao runtime principal a correção validada do AudioRenderer.
+- Preserve os testes unitários de gerenciamento de vozes.
+- Preserve o funcionamento do áudio normal do gameplay.
+- Desative a instrumentação de diagnóstico na execução convencional.
+- Preserve os executáveis e checkpoints anteriores.
+
+## 2. Novo método de instalação
+
+Adote o padrão utilizado pelo TOTK Recomp, XC3 Recomp e demais projetos disponíveis na pasta resources.
+
+O usuário deverá poder fornecer diretamente:
+
+- Jogo base NSP ou XCI.
+- Update NSP.
+- prod.keys.
+- DLCs NSP.
+- Pasta de destino.
+
+Implemente extração, aplicação do update e validação automáticas, reaproveitando ferramentas e implementações existentes sempre que possível.
+
+Verifique Title ID, versão, integridade e compatibilidade dos módulos necessários à recompilação.
+
+A versão atualmente suportada é Mario + Rabbids Kingdom Battle 1.9.589692, Title ID 010067300059A000.
+
+Não obrigue o usuário a instalar Ryujinx ou outro emulador.
+
+Mantenha a importação de ExeFS e RomFS previamente extraídas como método alternativo.
+
+Não distribua chaves, arquivos proprietários, ROMs ou recursos extraídos do jogo.
+
+## 3. DLCs
+
+Implemente suporte à instalação das quatro DLCs:
+
+- 010067300059B001 — Battle Pixel Pack.
+- 010067300059B002 — Steampunk Pack.
+- 010067300059B003 — Ultra Challenge Pack.
+- 010067300059B004 — Donkey Kong Adventure.
+
+Utilize os mecanismos AOC já implementados no XRabbids e compare com XC3, XC2, NXNative e outros projetos disponíveis.
+
+Permita selecionar múltiplos NSPs e identificar automaticamente cada DLC pelo Title ID.
+
+Permita instalar DLCs posteriormente em uma instalação existente, sem reinstalar ou recompilar desnecessariamente o jogo base.
+
+Preserve os conteúdos SDF das DLCs separadamente. Confirme o mapeamento entre Title IDs, índices AOC, diretórios e pontos de montagem.
+
+Verifique se as DLCs possuem shaders adicionais que precisam ser preparados.
+
+Não declare a campanha Donkey Kong Adventure funcional sem um teste real.
+
+## 4. Atualização incremental
+
+Preserve o comportamento implementado na alpha.3.
+
+Ao selecionar uma instalação existente, o setup deve analisar os arquivos disponíveis e executar somente as etapas necessárias.
+
+Preserve:
+
+- Guest recompilado, quando compatível.
+- RomFS e ExeFS.
+- DLCs instaladas.
+- Cache de shaders.
+- Cache de pipelines.
+- Saves.
+- Configurações.
+- Mods, incluindo a tradução PT-BR.
+
+Não obrigue o usuário a escolher manualmente entre instalar, atualizar ou reparar. O setup deve determinar automaticamente as ações necessárias.
+
+Não solicite novamente NSPs ou chaves para uma atualização exclusiva do runtime quando os arquivos preparados existentes forem suficientes.
+
+Evite duplicação desnecessária de arquivos grandes e limpe os arquivos temporários após a instalação bem-sucedida.
+
+## 5. Controles e símbolos
+
+Utilize como referências prioritárias os mecanismos de TOTK Recomp, XC3 Recomp e XCX Recomp disponíveis em resources.
+
+Implemente:
+
+- Layout Nintendo.
+- Layout Xbox.
+- Layout PlayStation.
+- Seleção independente do layout físico e dos símbolos exibidos na interface.
+
+O jogo deve efetivamente apresentar os símbolos selecionados nos menus, tutoriais, batalhas e demais elementos da interface.
+
+Investigue primeiro os recursos originais da Snowdrop e possíveis mecanismos de seleção de plataforma.
+
+Se necessário, utilize RenderDoc para identificar os atlas de símbolos, os recursos SDF correspondentes e suas coordenadas UV.
+
+Não considere a funcionalidade concluída apenas porque existe um seletor na interface de configuração.
+
+Garanta coexistência com o mod de tradução PT-BR.
+
+Não distribua recursos proprietários extraídos do jogo. Gere os patches localmente ou utilize recursos com licenças compatíveis.
+
+## 6. Executável principal
+
+Substitua o BAT como método convencional de inicialização do jogo por um executável Windows:
+
+XRabbids.exe
+
+Identidade visual e ícones:
+
+- O instalador público deverá usar identidade visual própria do XRabbids, criada para o projeto. Não incorpore artes oficiais da Nintendo ou Ubisoft ao instalador, executável ou a qualquer arquivo distribuído publicamente.
+- Na instalação local a partir de NSP/XCI, extraia automaticamente o ícone original do jogo da Control NCA, converta-o para ICO com múltiplas resoluções adequadas ao Windows e incorpore-o ao `XRabbids.exe` gerado localmente.
+- Mantenha o ICO derivado como artefato local da instalação, identificado por manifesto e hash. Reutilize-o em atualizações incrementais compatíveis; só o extraia ou gere novamente se estiver ausente, inválido ou se a Control NCA de origem mudar.
+- Não inclua o ícone original, o ICO convertido nem outros recursos proprietários extraídos no Git, no instalador público ou em pacotes públicos.
+- Se o ícone original não estiver disponível ou não puder ser extraído, use o ícone próprio do XRabbids como fallback.
+- A importação de ExeFS/RomFS previamente extraídas continua disponível como método alternativo; use o ícone original se estiver acessível localmente, senão aplique o fallback do projeto.
+
+O executável deverá:
+
+- Abrir diretamente o jogo, sem janela de console.
+- Funcionar independentemente do diretório de trabalho.
+- Preservar as funções necessárias do launcher atual.
+- Preservar configurações, logs e mecanismos de segurança dos saves.
+- Ser adequado para integração futura ao RecompLauncher e à Steam.
+- Não depender de uma janela PowerShell ou BAT visível.
+
+Preferencialmente, utilize o próprio executável do jogo quando tecnicamente viável. Caso seja necessário um launcher nativo, mantenha-o pequeno e transparente.
+
+Mantenha launchers de diagnóstico separados da execução convencional.
+
+## 7. Preservação das correções existentes
+
+Não introduza regressões nas funcionalidades já validadas:
+
+- VolumeDelta.
+- Shadow Storage.
+- Correções de iluminação, água, personagens, pontes e estradas.
+- Áudio dos FMVs.
+- Gameplay.
+- Saves.
+- Tradução PT-BR.
+- Alt+Tab.
+- Modo experimental de 60 FPS.
+- Upscaling e otimizações existentes.
+
+Não altere a arquitetura gráfica nesta etapa.
+
+## 8. Compilação e testes
+
+Reutilize os componentes já compilados. Não regenere o guest ou todos os shaders sem necessidade comprovada.
+
+Valide separadamente:
+
+- Instalação limpa utilizando NSP, update e prod.keys.
+- Atualização de uma instalação alpha.3 existente.
+- Instalação posterior de DLCs.
+- Preservação de saves e mods.
+- Execução pelo novo XRabbids.exe.
+- Compilação e aplicação dos patches de símbolos dos controles.
+- Testes unitários do AudioRenderer.
+
+Diferencie testes automatizados, testes de instalação e testes reais de gameplay.
+
+## 9. Entrega
+
+Gere o instalador completo:
+
+XRabbids-0.1.0-alpha.4-Setup.exe
+
+Entregue também:
+
+- README atualizado.
+- CHANGELOG.
+- Relatório de continuidade.
+- Relatório dos testes realizados.
+- Lista de pendências reais.
+- Manifesto dos componentes e referências utilizados.
+- Licenças e créditos dos projetos reaproveitados.
+
+Não publique no GitHub ainda.
+
+Não repita investigações já concluídas. Priorize implementação, reaproveitamento de código existente, compilação incremental e resultados concretos.
+
+Caso uma funcionalidade encontre um bloqueio, documente-o e prossiga com as demais tarefas independentes, sem iniciar ciclos prolongados de investigação especulativa.

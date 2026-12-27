@@ -40,7 +40,7 @@ def load_units(gen,smoke):
     return units,counts
 
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--gen');ap.add_argument('--compiler');ap.add_argument('--jobs',type=int);ap.add_argument('--out',type=pathlib.Path);ap.add_argument('--smoke',action='store_true',help='local development only: 100 functions/module')
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--gen');ap.add_argument('--compiler');ap.add_argument('--jobs',type=int);ap.add_argument('--out',type=pathlib.Path);ap.add_argument('--sysroot',type=pathlib.Path,help='Linux target sysroot; omitted on Windows and native Linux development');ap.add_argument('--sysroot-id',default='',help='pinned sysroot manifest identity for safe incremental reuse');ap.add_argument('--smoke',action='store_true',help='local development only: 100 functions/module')
     a=ap.parse_args();out=(a.out or ROOT/'build_native').resolve();out.mkdir(parents=True,exist_ok=True)
     report={'stage':'P2.1a','scope':'generated guest C compilation and static archive only; no runtime link or guest execution','mode':'smoke' if a.smoke else 'full','compile_passed':False,'archive_verified':False,'native_link_validated':False,'runtime_validated':False,'compiler_candidates':[],'units':[]};start=time.monotonic();rc=1
     with (out/'native_compile.log').open('w',encoding='utf-8') as log:
@@ -62,7 +62,14 @@ def main():
             if cc is None: raise RuntimeError('Clang x86-64 adequado nao encontrado')
             ar=cc.parent/('llvm-ar.exe' if os.name=='nt' else 'llvm-ar')
             if not ar.is_file(): raise RuntimeError('llvm-ar ausente na pasta do Clang')
-            report.update(compiler=str(cc),compiler_target=target,compiler_version=run([cc,'--version'],env,timeout=30).stdout,flags=FLAGS)
+            target_flags=[]
+            if a.sysroot:
+                if os.name=='nt':raise ValueError('--sysroot is supported only on Linux hosts')
+                sysroot=a.sysroot.resolve()
+                if not sysroot.is_dir():raise FileNotFoundError(f'Linux sysroot missing: {sysroot}')
+                target_flags=['--target=x86_64-linux-gnu',f'--sysroot={sysroot}']
+            compile_flags=FLAGS+target_flags
+            report.update(compiler=str(cc),compiler_target=target,compiler_version=run([cc,'--version'],env,timeout=30).stdout,flags=compile_flags)
             jobs=a.jobs
             if jobs is None:
                 j=input('Workers de compilacao (Enter = 8): ').strip();jobs=int(j or '8')
@@ -73,7 +80,10 @@ def main():
             header_hashes={label+'/'+p.relative_to(base).as_posix():digest(p) for label,base in (('runtime',RT),('generated',gen)) for p in sorted(base.rglob('*.h'))}
             # Stable across installer locations: compiler bytes, target, flags and headers decide reuse.
             compiler_parts={name:digest(cc.parent/name) for name in ('clang-23.exe','libLLVM-23.dll') if (cc.parent/name).is_file()}
-            key=hashlib.sha256(json.dumps(['xr-guest-v2',digest(cc),compiler_parts,report['compiler_version'].splitlines()[0],target,FLAGS,header_hashes],sort_keys=True).encode()).hexdigest()
+            key_version='xr-guest-v3-linux' if target_flags else 'xr-guest-v2'
+            key_data=[key_version,digest(cc),compiler_parts,report['compiler_version'].splitlines()[0],target,compile_flags,header_hashes]
+            if target_flags:key_data.append(a.sysroot_id)
+            key=hashlib.sha256(json.dumps(key_data,sort_keys=True).encode()).hexdigest()
             report['build_key']=key
             legacy_key=None
             try:
@@ -92,9 +102,13 @@ def main():
                 # includes it, so either historical header set is compatible.
                 early_headers={name:value for name,value in old_headers.items()
                                if name!=str(old_rt/'xr_shader_control.h')}
-                if previous['flags']==FLAGS and old_version.splitlines()[0]==report['compiler_version'].splitlines()[0]:
+                if previous['flags']==compile_flags and old_version.splitlines()[0]==report['compiler_version'].splitlines()[0]:
                     for candidate_headers in (old_headers,early_headers):
-                        candidate=hashlib.sha256(json.dumps([str(old_cc),digest(cc),old_version,target,FLAGS,candidate_headers],sort_keys=True).encode()).hexdigest()
+                        if target_flags:
+                            candidate_data=[key_version,digest(cc),compiler_parts,old_version.splitlines()[0],target,compile_flags,candidate_headers,a.sysroot_id]
+                            candidate=hashlib.sha256(json.dumps(candidate_data,sort_keys=True).encode()).hexdigest()
+                        else:
+                            candidate=hashlib.sha256(json.dumps([str(old_cc),digest(cc),old_version,target,FLAGS,candidate_headers],sort_keys=True).encode()).hexdigest()
                         if previous['build_key']==candidate:
                             legacy_key=candidate
                             break
@@ -118,7 +132,7 @@ def main():
                             return dict(entry,status='reused',sha256=oh,bytes=obj.stat().st_size,seconds=round(time.monotonic()-t,2))
                     except (ValueError,OSError):pass
                 obj.unlink(missing_ok=True);meta.unlink(missing_ok=True);tmp=obj.with_suffix('.tmp.o');tmp.unlink(missing_ok=True)
-                cmd=[cc,*FLAGS,'-I',RT,'-I',gen,'-c',src,'-o',tmp]
+                cmd=[cc,*compile_flags,'-I',RT,'-I',gen,'-c',src,'-o',tmp]
                 try:
                     p=run(cmd,env,timeout=1800);lg.write_text(subprocess.list2cmdline([str(x) for x in cmd])+'\n'+p.stdout,encoding='utf-8');entry['exit_code']=p.returncode
                     if p.returncode or not valid_obj(tmp):raise RuntimeError('compilacao falhou ou objeto invalido')

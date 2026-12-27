@@ -2,10 +2,12 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 from installer.guilogic import Form
 from installer.gui import App, game_source_filetypes, game_source_keys_visible, game_source_picker_kind
+from installer.recomplauncher import setup_command
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -13,6 +15,84 @@ from make_release_xr import clean_files, required_crt
 
 
 class InstallModes(unittest.TestCase):
+    def test_recomplauncher_manifest_has_moria_ids_and_independent_dlc_inputs(self):
+        manifest = json.loads((ROOT/'recomplauncher.json').read_text(encoding='utf-8'))
+        inputs = {item['id']: item for item in manifest['inputs']}
+        self.assertEqual(inputs['game']['check']['ids'], ['010067300059A000'])
+        self.assertEqual(inputs['update']['check']['ids'], ['010067300059A800'])
+        for index in range(1,5):
+            item=inputs[f'dlc{index}']
+            self.assertTrue(item['optional'])
+            self.assertEqual({form['type'] for form in item['formats']}, {'file','folder'})
+            self.assertEqual(next(form for form in item['formats'] if form['type']=='file')['requires'], ['keys'])
+            self.assertIn(f'--dlc{index}={{input:dlc{index}}}', manifest['prepare']['args'])
+
+    def test_recomplauncher_manifest_exposes_opt_in_upscaler_downloads(self):
+        manifest = json.loads((ROOT/'recomplauncher.json').read_text(encoding='utf-8'))
+        options = {item['id']: item for item in manifest['prepare']['options']}
+        self.assertEqual(options['dlss']['args'], ['--dlss'])
+        self.assertEqual(options['fsr']['args'], ['--fsr'])
+        for name in ('dlss', 'fsr'):
+            self.assertEqual(options[name]['os'], ['windows'])
+            self.assertFalse(options[name]['default'])
+            self.assertIn('license', options[name])
+
+    def test_selected_upscaler_options_reach_setup_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            form_command = Form(dest=str(root/'game'), dlss=True, fsr=True).command(sys.executable)
+            self.assertIn('--dlss', form_command)
+            self.assertIn('--fsr', form_command)
+            args = SimpleNamespace(base=None, update=None, keys=None, firmware=None, lang=None,
+                                   dlss=True, fsr=True, dlc1=None, dlc2=None, dlc3=None, dlc4=None)
+            command = setup_command(args, root, root/'game')
+            self.assertIn('--dlss', command)
+            self.assertIn('--fsr', command)
+            args.dlss = False
+            args.fsr = False
+            command = setup_command(args, root, root/'game')
+            self.assertNotIn('--dlss', command)
+            self.assertNotIn('--fsr', command)
+
+    def test_recomplauncher_forwards_each_selected_dlc_to_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);paths=[root/f'dlc{i}.nsp' for i in range(1,5)]
+            args=SimpleNamespace(base=None,update=None,keys=None,firmware=None,lang=None,dlss=False,fsr=False,
+                                 dlc1=str(paths[0]),dlc2=None,dlc3=str(paths[2]),dlc4=str(paths[3]))
+            command=setup_command(args,root,root/'game')
+            for index in (1,3,4):
+                self.assertIn(f'--dlc{index}',command)
+                self.assertIn(str(paths[index-1]),command)
+            self.assertNotIn('--dlc2',command)
+
+    def test_independent_dlc_folders_use_selected_slots_and_preserve_others(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'user-selected-dlc';(source/'Streaming').mkdir(parents=True)
+            (source/'Streaming'/'content.sdf').write_bytes(b'dlc-three')
+            dest=root/'install';(dest/'dlc/1').mkdir(parents=True)
+            (dest/'dlc/1'/'keep.sdf').write_bytes(b'keep-existing-dlc')
+            from installer.game_import import import_extracted_dlc_inputs
+            class Reporter:
+                def log(self, line): pass
+            result=import_extracted_dlc_inputs({3:source},dest,Reporter())
+            self.assertEqual([item['index'] for item in result],[3])
+            self.assertEqual((dest/'dlc/3/Streaming/content.sdf').read_bytes(),b'dlc-three')
+            self.assertEqual((dest/'dlc/1/keep.sdf').read_bytes(),b'keep-existing-dlc')
+
+    def test_dlc_nsp_title_id_must_match_selected_slot(self):
+        from installer import game_import
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);package=root/'dlc.nsp';package.write_bytes(b'fixture')
+            keys=root/'keys';keys.write_bytes(b'fixture')
+            record={'content_type':5,'title_id':f"{int(game_import.BASE_ID,16)+0x1002:016X}"}
+            class Reporter:
+                def log(self, line): pass
+            with patch.object(game_import,'load_keys',return_value={'header_key':b'test'}), \
+                 patch.object(game_import,'container_entries',return_value=('nsp',[])), \
+                 patch.object(game_import,'nca_inventory',return_value=[(record,b'header')]):
+                with self.assertRaisesRegex(ValueError,'does not match its NSP title ID'):
+                    game_import.import_dlcs([package],keys,root/'install',root/'work',Reporter(),[1])
+
     def test_existing_destination_uses_local_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

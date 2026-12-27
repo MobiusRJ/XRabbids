@@ -11,12 +11,14 @@ from .install_lock import installation_lock
 def cancel(*_):raise KeyboardInterrupt
 
 def main(argv=None):
-    ap=argparse.ArgumentParser();ap.add_argument('--base',type=Path);ap.add_argument('--update',type=Path);ap.add_argument('--keys',type=Path);ap.add_argument('--dlc-dir',type=Path);ap.add_argument('--lang');ap.add_argument('--dlss',action='store_true');ap.add_argument('--fsr',action='store_true');ap.add_argument('--dest',type=Path,required=True);ap.add_argument('--mode',choices=('install','update','repair'),help=argparse.SUPPRESS);ap.add_argument('--root',type=Path);ap.add_argument('--temp',type=Path);ap.add_argument('--verify',action='store_true');a=ap.parse_args(argv)
+    ap=argparse.ArgumentParser();ap.add_argument('--base',type=Path);ap.add_argument('--update',type=Path);ap.add_argument('--keys',type=Path);ap.add_argument('--dlc-dir',type=Path)
+    for index in range(1,5):ap.add_argument(f'--dlc{index}',type=Path,help=argparse.SUPPRESS)
+    ap.add_argument('--lang');ap.add_argument('--dlss',action='store_true');ap.add_argument('--fsr',action='store_true');ap.add_argument('--dest',type=Path,required=True);ap.add_argument('--mode',choices=('install','update','repair'),help=argparse.SUPPRESS);ap.add_argument('--root',type=Path);ap.add_argument('--temp',type=Path);ap.add_argument('--verify',action='store_true');ap.add_argument('--recomplauncher',action='store_true',help=argparse.SUPPRESS);a=ap.parse_args(argv)
     for name in ('SIGBREAK','SIGTERM'):
         if hasattr(signal,name):signal.signal(getattr(signal,name),cancel)
     l=layout.find(a.root);dest=a.dest.resolve()
     for original in [p.resolve() for p in (a.base,a.update,a.keys,a.dlc_dir,l.root) if p]:
-        if dest==original or dest in original.parents or original in dest.parents:
+        if dest==original or dest in original.parents or (original in dest.parents and not (a.recomplauncher and original==l.root and dest.parent==l.root and dest.name=='game')):
             Reporter().error('internal',{'detail':'O destino deve ficar separado do setup e dos arquivos originais.'})
             return 1
     temp=(a.temp or dest/'work').resolve();rep=Reporter(log_path=temp/'logs'/time.strftime('install-%Y%m%d-%H%M%S.log')); t=time.monotonic()

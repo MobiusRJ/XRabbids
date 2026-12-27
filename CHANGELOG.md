@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1
+
+- Added native Snowdrop game resolution options for 1080p, 1440p and 4K. The performance overlay now reports the guest scene size.
+- Limited 3D scale to 100% at 1440p and 4K, and to 125% at 1080p. Saved values above those limits are reduced at startup.
+- Increased the class 5 texture pool budget for 4K. The game resolution and 3D scale take effect after restarting.
+
+## 0.2.0
+
+- Based this release on the user-validated `beta2-test-install` build state; original game version remains 1.9.589692.
+- Added four independent RecompLauncher DLC inputs. Each accepts its matching NSP or an extracted RomFS folder; NSP Title IDs are checked against the selected slot, and unselected installed DLCs remain preserved.
+- Corrected RecompLauncher base/update Title IDs and aligned the source, Package, and portable Windows manifest from the single project `recomplauncher.json`.
+- Kept the selected 30/60 FPS behavior, local Xbox/PlayStation prompt generation, and independence between physical layout and displayed prompt preference.
+- Kept the tested audio gain baseline and startup performance preparation. The areas retested had substantially better performance and noticeably fewer stutters; occasional frame drops can remain.
+- Made Control NCA icon extraction/conversion non-fatal: a short redacted warning is logged and a local/project fallback is used if conversion fails. This improves installer behavior under Proton without claiming native SteamOS support.
+- Preserved PT-BR, DLC and folder/NSP import, VolumeDelta, Shadow Storage, and previously validated rendering/audio fixes.
+- Known issue still deferred: title camera framing can be wrong after returning from Versus or Donkey Kong Adventure.
+
 ## 0.1.0 — public package refresh
 
 - Updated the setup and project fallback icon to the supplied XR monogram. The original PNG is preserved in `assets/`; ICOs contain 16–256 px images with the original artwork contained without cropping.

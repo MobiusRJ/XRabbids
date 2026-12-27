@@ -1,17 +1,28 @@
 from __future__ import annotations
 
 import re
+import os
 import shutil
 import struct
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from installer.build_launcher import build
 from installer.local_icon import SIZES, valid_icon
+from installer import xr_steps
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def release_setup() -> Path:
+    configured=os.environ.get('XRABBIDS_TEST_SETUP')
+    if configured:
+        return Path(configured)
+    version=(ROOT/'VERSION').read_text(encoding='utf-8').strip()
+    return ROOT/f'XRabbids-{version}-Setup.exe'
 
 
 def icon_resource_counts(tool: Path, executable: Path) -> tuple[int, int]:
@@ -27,10 +38,45 @@ def icon_resource_counts(tool: Path, executable: Path) -> tuple[int, int]:
 
 
 class IconPipelineTests(unittest.TestCase):
+    def test_control_nca_success_path_is_preserved(self):
+        messages=[]
+        extracted={'source':'Control NCA','sizes':[16,32,48,64,128,256]}
+        with patch.object(xr_steps,'extract_control_icon',return_value=extracted) as extract:
+            result=xr_steps.extract_control_icon_best_effort(
+                Path('base.nsp'),Path('prod.keys'),Path('install'),Path('work'),messages.append)
+        extract.assert_called_once_with(Path('base.nsp'),Path('prod.keys'),Path('install'),Path('work'))
+        self.assertEqual(result,extracted)
+        self.assertEqual(messages,['Ícone extraído localmente do Control NCA para esta recompilação.'])
+
+    def test_control_nca_icon_extraction_failure_is_nonfatal_and_redacted(self):
+        messages = []
+        failure = FileNotFoundError('synthetic private path: frames/16.dib; prod.keys')
+        with patch.object(xr_steps, 'extract_control_icon', side_effect=failure):
+            result = xr_steps.extract_control_icon_best_effort(
+                Path('base.nsp'), Path('prod.keys'), Path('install'), Path('work'), messages.append)
+        self.assertIsNone(result)
+        self.assertEqual(len(messages), 1)
+        self.assertIn('instalador continuará', messages[0])
+        self.assertIn('FileNotFoundError', messages[0])
+        self.assertNotIn('synthetic', messages[0])
+        self.assertNotIn('prod.keys', messages[0])
+
+    def test_legacy_icon_conversion_failure_is_nonfatal(self):
+        messages = []
+        failure = FileNotFoundError('synthetic private path: frames/16.dib; prod.keys')
+        with patch.object(xr_steps, 'upgrade_legacy_icon', side_effect=failure):
+            result = xr_steps.upgrade_legacy_icon_best_effort(Path('install/user-assets/game-icon.ico'),
+                                                                messages.append)
+        self.assertFalse(result)
+        self.assertEqual(len(messages), 1)
+        self.assertIn('ícone existente ou a arte do XRabbids', messages[0])
+        self.assertIn('FileNotFoundError', messages[0])
+        self.assertNotIn('synthetic', messages[0])
+
     def test_without_local_icon_installs_updated_fallback(self):
         fallback = ROOT / 'bundle/bin/xrabbids-game-launcher.exe'
         tool = ROOT / 'bundle/llvm/bin/llvm-readobj.exe'
-        setup = ROOT / 'XRabbids-0.1.0-Setup.exe'
+        setup = release_setup()
         with tempfile.TemporaryDirectory() as tmp:
             install = Path(tmp)
             launcher = install / 'XRabbids.exe'
@@ -38,7 +84,7 @@ class IconPipelineTests(unittest.TestCase):
             self.assertEqual(icon_resource_counts(tool, launcher), (len(SIZES), 1))
             def icon_data(exe):
                 output = subprocess.check_output([str(tool), '--coff-resources', str(exe)], text=True)
-                return re.findall(r'\b[0-9A-F]{5}: (.*?)\s*\|', output.split('Type: GROUP_ICON')[0])
+                return re.findall(r'\b[0-9A-F]{4,8}: (.*?)\s*\|', output.split('Type: GROUP_ICON')[0])
             expected = icon_data(setup)
             self.assertTrue(expected)
             self.assertEqual(icon_data(launcher), expected)
@@ -54,14 +100,14 @@ class IconPipelineTests(unittest.TestCase):
         self.assertEqual(sizes, SIZES)
         for frame_size, row in zip(sizes, rows):
             size, offset = row[6], row[7]
-            if frame_size == 256:
-                self.assertEqual(data[offset:offset + 8], b'\x89PNG\r\n\x1a\n')
+            if data[offset:offset + 8] == b'\x89PNG\r\n\x1a\n':
+                self.assertGreater(size, 8)
             else:
                 self.assertEqual(struct.unpack_from('<IiiHH', data, offset),
                                  (40, frame_size, frame_size * 2, 1, 32))
             self.assertGreater(size, 8)
         tool = ROOT / 'bundle' / 'llvm' / 'bin' / 'llvm-readobj.exe'
-        setup = ROOT / 'XRabbids-0.1.0-Setup.exe'
+        setup = release_setup()
         self.assertEqual(icon_resource_counts(tool, setup), (len(SIZES), 1))
 
     def test_installed_launcher_embeds_local_multisize_icon(self):

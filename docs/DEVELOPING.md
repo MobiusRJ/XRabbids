@@ -2,7 +2,7 @@
 
 ## Supported release inputs
 
-This source package tracks XRabbids `0.1.0`, based on the validated 0.1.0 source and bundled build tools. Target: Windows x86-64 (AVX2/FMA, Vulkan 1.3). The original game version is 1.9.589692.
+This source package tracks XRabbids `0.2.1`, based on the user-validated `beta2-test-install` state. Target: Windows x86-64 (AVX2/FMA, Vulkan 1.3). The original game version is 1.9.589692.
 
 ## Toolchain versions
 
@@ -15,14 +15,14 @@ The installer uses the bundled toolchain. No separate Python/LLVM installation i
 
 ## Build the setup and archives
 
-From this directory, with the bundled LLVM tools available:
+From this directory, the bundled Python/LLVM tools are used by the focused checks and build commands below:
 
 ```powershell
 $env:PATH = (Join-Path $PWD 'bundle/llvm/bin') + ';' + $env:PATH
-python .\make_release_xr.py
+python -m unittest discover -s tests -p 'test_install_modes.py'
 ```
 
-The Source ZIP intentionally contains no executable dependency bundle. To recreate a build workspace, unpack `XRabbids-0.1.0-Package.zip` (which carries the redistributable tools and notices), then overlay the Source ZIP at the same root. The release script packages the already compiled setup PE, regenerates manifests and ZIPs, validates archives, and checks denylisted files; it does not compile the setup executable and does not publish or upload anything. Do not distribute `work/`, local game assets, ExeFS/RomFS, NSP/XCI, keys, saves, caches or generated guest/shaders.
+The Source ZIP intentionally contains no executable dependency bundle. To recreate a build workspace, unpack `XRabbids-0.2.1-Package.zip` (which carries the redistributable tools and notices), then overlay the Source ZIP at the same root. Compile the setup and bundled fallback launcher with the commands below, then run `make_release_xr.py --output-dir distribution/0.2.1 --setup distribution/0.2.1/XRabbids-0.2.1-Setup.exe`. The generator writes manifests and ZIPs in that isolated output directory and verifies the generated SHA-256 list; it does not publish or upload anything. Do not distribute `work/`, local game assets, ExeFS/RomFS, NSP/XCI, keys, saves, caches or generated guest/shaders.
 
 To compile the setup launcher itself, from the release root:
 
@@ -31,21 +31,33 @@ $root = $PWD.Path
 $llvm = Join-Path $root 'bundle/llvm/bin'
 $env:PATH = $llvm + ';' + $env:PATH
 $work = (New-Item -ItemType Directory -Force .\work\setup-build).FullName
+$output = (New-Item -ItemType Directory -Force .\distribution\0.2.1).FullName
 Push-Location "$root\assets"
 try {
     & "$llvm\llvm-windres.exe" -O coff "$root\installer\launcher\launcher.rc" -o "$work\setup-res.o"
     if ($LASTEXITCODE) { throw 'Setup resource compilation failed' }
-    & "$llvm\clang.exe" -O2 -mwindows -Wall '-Wl,-s' "$root\installer\launcher\launcher.c" "$work\setup-res.o" -o "$root\XRabbids-0.1.0-Setup.exe"
+    & "$llvm\clang.exe" -O2 -mwindows -Wall '-Wl,-s' "$root\installer\launcher\launcher.c" "$work\setup-res.o" -o (Join-Path $output 'XRabbids-0.2.1-Setup.exe')
     if ($LASTEXITCODE) { throw 'Setup link failed' }
     & "$llvm\llvm-windres.exe" -O coff "$root\installer\game-launcher\game_launcher.rc" -o "$work\game-res.o"
     if ($LASTEXITCODE) { throw 'Game launcher resource compilation failed' }
     & "$llvm\clang.exe" -O2 -mwindows -municode '-Wl,-s' "$root\installer\game-launcher\game_launcher.c" "$work\game-res.o" -o "$root\bundle\bin\xrabbids-game-launcher.exe"
     if ($LASTEXITCODE) { throw 'Game launcher link failed' }
 } finally { Pop-Location }
-python .\make_release_xr.py
+python .\make_release_xr.py --output-dir .\distribution\0.2.1 --setup (Join-Path $output 'XRabbids-0.2.1-Setup.exe')
 ```
 
 The launcher starts the bundled `pythonw.exe -m installer.gui`; its PE icon and version resources come from the project RC and setup ICO.
+
+## Linux x86-64 build status
+
+The runtime sources include the Linux/SDL path inherited from TOTK Recomp. XRabbids now selects ELF/SDL/Linux tools, uses POSIX save/install locks and `.sh` launchers, and passes Linux target/sysroot flags through the guest and jump-overlay compile steps. `tools/build_linux_package_xr.py` reuses the pinned TOTK Linux toolchain/package build, adds XRabbids' host check and ARM astcenc, then creates an AppImage and portable tar.xz. The GitHub Actions job runs the bundle checks without generated guest C or user game files and runs existing installer-mode checks:
+
+```sh
+python tools/build_linux_package_xr.py --out build/linux-package --version 0.3.0
+python -m unittest discover -s tests -p 'test_install_modes.py'
+```
+
+The package check does not compile the game guest or link the final game because that requires files supplied locally by the player. It does not prove physical-GPU Vulkan gameplay or SteamOS compatibility. The checked-in `bundle/` and `make_release_xr.py` remain Windows-only; Linux artifacts are made in an isolated output directory by the Linux builder and [linux-package-build.yml](../.github/workflows/linux-package-build.yml). Keep the package marked experimental until volunteers validate Linux and SteamOS separately. See [LINUX-NATIVE-SUPPORT.md](LINUX-NATIVE-SUPPORT.md).
 
 ## Build a local game executable
 
@@ -60,9 +72,14 @@ The menu offers 30 and 60. `runtime/frame_rate.c` switches the existing guest `f
 ## Scope and known limits
 
 - Versus/DK return-to-title camera framing issue is deferred.
-- Xbox/PlayStation symbols remain disabled; Nintendo glyphs and physical layout selection remain.
-- 60 FPS is experimental. This source revision includes a focused pacing unit test; the user verified both modes on Beta.2.
+- Xbox and PlayStation prompts are generated locally during Prepare from user-provided game assets. Prompt preference is independent of physical controller layout. No derived prompt data is included in public archives.
+- The master-volume control now displays the validated higher baseline as 100%; this baseline can clip on some speakers at high device volume.
+- 60 FPS is experimental. Existing focused tests cover guest patch switching and presentation periods; occasional frame drops remain possible.
 - No game data, keys, saves, user settings, shader caches or generated guest are supplied.
 
 
 The release source and package include the supplied XR monogram PNG and project ICOs. The game icon flow remains local: when available, the setup extracts the Control NCA icon for the user-generated game executable; that extracted image is excluded from public archives.
+
+## RecompLauncher packaging
+
+`make_release_xr.py --output-dir distribution/0.2.1 --setup distribution/0.2.1/XRabbids-0.2.1-Setup.exe` emits the Package, Source, and portable Windows-x64 ZIPs plus `SHA256SUMS-Release-v0.2.1.txt`. Package and Source have a versioned top-level folder; Windows-x64 is flat and has `recomplauncher.json` at its root, with no Setup.exe. Its prepare step imports base/update NSP/XCI or extracted ExeFS/RomFS, plus up to four independently selected DLC NSPs or extracted RomFS folders. DLC NSP Title IDs must match their selected slots. The generated install remains below RecompLauncher's install folder in `game/`; updates reuse the extracted user files. Do not set `keeps_copy` unless this generated-copy behavior is preserved.

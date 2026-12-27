@@ -1092,20 +1092,98 @@ int moria_prompts_available(const char *folder) {
 }
 
 static void moria_prompts_load(void) {
-    // Beta.1 defers custom prompt sets. Ignore stale Xbox/PlayStation/PC preferences and packages.
-    prompts_wanted = NULL;
+    const char *layout = cfg_value("TOTK_PAD_LAYOUT");
+    int pick = input_prompts_pick(cfg_get("TOTK_PROMPTS"), layout);
+    if (pick == PROMPTS_PC) pick = PROMPTS_NINTENDO; // Moria builds prompt packages for the three controller styles only.
+    prompts_wanted = input_prompts_folder(pick, layout);
     prompts_loaded = NULL;
     prompts_off = ROMFS_PROMPTS_OK;
-    rt_log("XR prompts: experimental overlays disabled; using original Nintendo symbols");
+    if (!prompts_wanted) {
+        rt_log("XR prompts: Nintendo symbols selected; using the game's original SDF");
+        return;
+    }
+    const char *root = cfg_get("TOTK_XR_PROMPTS_DIR");
+    char folder[2400], manifest[2500];
+    if (!moria_prompts_available(prompts_wanted) ||
+        snprintf(folder, sizeof folder, "%s/%s", root ? root : "", prompts_wanted) >= (int)sizeof folder ||
+        snprintf(manifest, sizeof manifest, "%s/manifest.tsv", folder) >= (int)sizeof manifest) {
+        prompts_off = ROMFS_PROMPTS_MISSING;
+        rt_log("XR prompts: package '%s' is missing or incompatible; using the original symbols",
+               prompts_wanted);
+        return;
+    }
+    /* A prompt package incorporates the SDF bytes of the active translation mods. If a mod was added or changed
+       after Prepare, leave that mod in place and require Prepare to rebuild the merged package. */
+    typedef struct { char path[128], hash[65]; int used; } PromptSource;
+    PromptSource *sources = NULL;
+    size_t nsources = 0, source_cap = 0;
+    FILE *mf = fopen(manifest, "rb");
+    int source_ok = mf != NULL;
+    char line[8192];
+    static const char source_tag[] = "# xrabbids-sdf-mod\t";
+    while (source_ok && fgets(line, sizeof line, mf)) {
+        if (strncmp(line, source_tag, sizeof source_tag - 1)) continue;
+        char source_path[128], hash[65];
+        if (sscanf(line + sizeof source_tag - 1, "%127[^\t]\t%64[0-9a-f]", source_path, hash) != 2 ||
+            strlen(hash) != 64) {
+            source_ok = 0;
+            break;
+        }
+        if (nsources == source_cap) {
+            size_t grown_cap = source_cap ? source_cap * 2 : 4;
+            PromptSource *grown = realloc(sources, grown_cap * sizeof *sources);
+            if (!grown) { source_ok = 0; break; }
+            sources = grown;
+            source_cap = grown_cap;
+        }
+        snprintf(sources[nsources].path, sizeof sources[nsources].path, "%s", source_path);
+        snprintf(sources[nsources].hash, sizeof sources[nsources].hash, "%s", hash);
+        sources[nsources++].used = 0;
+    }
+    if (mf) fclose(mf);
+    static const char *const sdf_paths[] = {"moria/sdf/nx/data/sdf-A-0208.sdfdata", "moria/sdf/nx/data/sdf.sdftoc"};
+    for (size_t k = 0; source_ok && k < noverlay; k++) {
+        Overlay *o = &overlays[k];
+        if (!o->mod || (strcmp(o->name, sdf_paths[0]) && strcmp(o->name, sdf_paths[1]))) continue;
+        PlatFile *f = open_read(o->path);
+        char hash[65] = "";
+        if (f) { sha_range(f, 0, o->size, hash, 0); plat_file_close(f); }
+        size_t i;
+        for (i = 0; f && i < nsources; i++)
+            if (!sources[i].used && !strcmp(sources[i].path, o->name) && !strcmp(sources[i].hash, hash)) break;
+        if (i == nsources) source_ok = 0;
+        else sources[i].used = 1;
+    }
+    for (size_t i = 0; source_ok && i < nsources; i++) if (!sources[i].used) source_ok = 0;
+    free(sources);
+    if (!source_ok) {
+        prompts_off = ROMFS_PROMPTS_MODS;
+        rt_log("XR prompts: active SDF mod contents differ from the generated package; preserving mods and original symbols (run Prepare again)");
+        return;
+    }
+    size_t before = noverlay;
+    if (!overlay_load(folder, 1, 100000) || noverlay == before) {
+        prompts_off = ROMFS_PROMPTS_FAILED;
+        rt_log("XR prompts: package '%s' failed its manifest or hash validation; using the original symbols",
+               prompts_wanted);
+        return;
+    }
+    prompts_loaded = prompts_wanted;
+    rt_log("XR prompts: package '%s' validated; SDF overlay includes the matching active translation mods",
+           prompts_loaded);
 }
 #endif
 
 const char *romfs_prompts(void) { return prompts_loaded; }
 
 int romfs_prompts_ready(const char *folder) {
+#ifdef MORIA_KINGDOM_BATTLE
+    return moria_prompts_available(folder);
+#else
     for (int i = 0; i < PROMPTS_FOLDERS; i++)
         if (folder && prompts_folders[i].name && !strcmp(prompts_folders[i].name, folder)) return prompts_folders[i].ready;
     return 0;
+#endif
 }
 
 int romfs_prompts_off(const char *folder) {

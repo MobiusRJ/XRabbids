@@ -324,6 +324,7 @@ int input_prompts_pick(const char *prompts, const char *pad_layout) {
 
 const char *input_prompts_folder(int prompts, const char *pad_layout) {
     if (prompts == PROMPTS_PC) return "romfs-patches-pc";
+    if (prompts == PROMPTS_NINTENDO) return NULL;
     if (prompts == PROMPTS_PLAYSTATION)
         return input_pad_layout_pick(pad_layout, 0) == PAD_LAYOUT_NINTENDO ? "romfs-patches-playstation"
                                                                           : "romfs-patches-playstation-xbox";

@@ -65,12 +65,22 @@ def ensure_toolkit(zpath, dest):
     write_json(stamp,{'zip_sha256':zh,'files':{p.relative_to(dest).as_posix():digest(p) for p in dest.rglob('*') if p.is_file() and p!=stamp}})
     return dep,ninja,False
 
-def plan(gen,archive,out,cc,dep,ninja,jobs,romfs_cache,local_icon=None):
+def plan(gen,archive,out,cc,dep,ninja,jobs,romfs_cache,local_icon=None,sysroot=None,sysroot_id=''):
     bg.CLANG=cc;bg.TOOLCHAIN_BIN=cc.parent;bg.DEPS=dep;bg.NINJA=ninja
-    bg.AR=cc.parent/'llvm-ar.exe';bg.WINDRES=cc.parent/'llvm-windres.exe'
-    bg.RUNTIME=UP/'runtime';bg.EXE='MoriaRecomp-sdk-constructors.exe'
-    bg.RT_FLAGS[:]=['-O2','-g','-Wall','-fno-strict-aliasing','-march=x86-64-v3','-D_WIN32_WINNT=0x0A00','-DRT_CPU_LEVEL=3','-DMORIA_KINGDOM_BATTLE','-DMORIA_LINK_ONLY','-DMORIA_SDK_PROBE']
-    bg.LINK_FLAGS[:]=['-fuse-ld=lld','-Wl,--stack,16777216','-Wl,--no-gc-sections']
+    win=os.name=='nt'
+    bg.AR=cc.parent/('llvm-ar.exe' if win else 'llvm-ar')
+    bg.WINDRES=cc.parent/'llvm-windres.exe' if win else None
+    bg.RUNTIME=UP/'runtime';bg.EXE='MoriaRecomp-sdk-constructors'+('.exe' if win else '')
+    target_flags=[] if win else ['--target=x86_64-linux-gnu']
+    if sysroot and not win:target_flags.append(f'--sysroot={pathlib.Path(sysroot).resolve()}')
+    bg.RT_FLAGS[:]=[*target_flags,'-O2','-g','-Wall','-fno-strict-aliasing','-march=x86-64-v3',
+                    *(['-D_WIN32_WINNT=0x0A00'] if win else []),
+                    '-DRT_CPU_LEVEL=3','-DMORIA_KINGDOM_BATTLE','-DMORIA_LINK_ONLY','-DMORIA_SDK_PROBE']
+    if not win and sysroot_id:
+        if not re.fullmatch(r'[0-9a-f]{64}',sysroot_id):raise ValueError('Identidade do sysroot Linux inválida')
+        bg.RT_FLAGS.append(f'-DXR_LINUX_SYSROOT_ID=0x{sysroot_id[:16]}ULL')
+    bg.LINK_FLAGS[:]=([*target_flags,'-fuse-ld=lld','-Wl,--stack,16777216','-Wl,--no-gc-sections'] if win else
+                      [*target_flags,'-fuse-ld=lld','-no-pie','-Wl,-z,noexecstack',"'-Wl,-rpath,$$ORIGIN'",'-Wl,--no-gc-sections'])
     layout=bg.read_layout(gen)
     release_version=(ROOT.parent/'VERSION').read_text(encoding='utf-8-sig').strip()
     bg.write_if_changed(out/'modules.c',bg.module_glue(
@@ -96,9 +106,14 @@ def plan(gen,archive,out,cc,dep,ninja,jobs,romfs_cache,local_icon=None):
         if sum(line.endswith(old) for line in lines)!=1:
             raise RuntimeError('Regra de recurso Windows inesperada')
         lines=[line.removesuffix(old)+new if line.endswith(old) else line for line in lines]
+    overlay_objects = []
+    if (gen / "main/main_0074.c").is_file():
+        from xr_snowdrop_overlays import stage
+        edges, overlay_objects = stage(gen, out, bg.write_if_changed, bg.ninja_path)
+        lines.extend(edges)
     found=0
     for i,line in enumerate(lines):
-        if line.startswith(marker):lines[i]=line+' '+bg.ninja_path(archive);found+=1
+        if line.startswith(marker):lines[i]=' '.join([line,*overlay_objects,bg.ninja_path(archive)]);found+=1
     if found!=1:raise RuntimeError('Regra de link upstream inesperada')
     for obj in objs['runtime']:obj.parent.mkdir(parents=True,exist_ok=True)
     bg.write_if_changed(out/'build.ninja','\n'.join(lines)+'\n')
@@ -110,6 +125,14 @@ def pe64(p):
         if len(h)<64 or h[:2]!=b'MZ':return False
         f.seek(int.from_bytes(h[60:64],'little'));h=f.read(26)
         return h[:4]==b'PE\0\0' and h[4:6]==b'\x64\x86' and h[24:26]==b'\x0b\x02'
+
+def native_x64(p):
+    p=pathlib.Path(p)
+    if os.name=='nt':return pe64(p)
+    try:
+        with p.open('rb') as f:h=f.read(20)
+        return len(h)==20 and h[:6]==b'\x7fELF\x02\x01' and h[18:20]==b'\x3e\x00' and h[16:18] in (b'\x02\x00',b'\x03\x00')
+    except OSError:return False
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--native');ap.add_argument('--xc3-zip');ap.add_argument('--jobs',type=int);ap.add_argument('--out');ap.add_argument('--exefs');ap.add_argument('--romfs',required=True);a=ap.parse_args()
