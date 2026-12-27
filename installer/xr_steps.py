@@ -84,6 +84,15 @@ def genroot(ctx):return ctx.dest/'work/generation'
 def generated(ctx):return genroot(ctx)/'generated_full'
 def native_dir(ctx):return ctx.dest/'work/native'
 def app(ctx):return ctx.dest/'work/staged-app'
+def check_numpy(python=sys.executable):
+    # The lift needs numpy. Its load calls ucrtbase's crealf, which Wine/Proton 10 does not implement: Wine ends the
+    # process there, so only a child process can find out.
+    p=subprocess.run([str(python),'-c','import numpy'],stdin=subprocess.DEVNULL,capture_output=True,
+                     encoding='utf-8',errors='replace',timeout=120)
+    if p.returncode:
+        detail=(p.stderr.strip() or p.stdout.strip() or f'code {p.returncode}').splitlines()[-1]
+        raise RuntimeError('The bundled numpy does not start on this system. On Linux, use Proton 11 or newer '
+                           f'(Proton 10 lacks a function it needs). {detail}')
 class Check(Step):
     id='check';always=True
     def run(self,ctx):
@@ -96,6 +105,7 @@ class Check(Step):
         for name,h in manifest.items():
             p=ROOT.joinpath(*pathlib.PurePosixPath(name).parts)
             if not p.is_file() or digest(p)!=h:raise ValueError('Ferramenta ausente ou corrompida: '+name)
+        check_numpy()
         base=pathlib.Path(ctx.options.base).resolve() if ctx.options.base else None
         update=pathlib.Path(ctx.options.update).resolve() if ctx.options.update else None
         keys=pathlib.Path(ctx.options.keys).resolve() if getattr(ctx.options,'keys',None) else None
