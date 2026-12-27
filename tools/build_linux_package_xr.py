@@ -137,6 +137,23 @@ def compile_hostcheck(tool_root: Path, llvm: Path, sysroot: Path) -> None:
     output.chmod(0o755)
 
 
+def collect_linux_licenses(linux, tool_root: Path, sysroot: Path) -> None:
+    """Use the vendored MacNativeGames license in this public source bundle."""
+    source = UP_TOOLS / 'vendor' / 'macnativegames' / 'LICENSE'
+    if not source.is_file():
+        raise FileNotFoundError(f'MacNativeGames license missing from source bundle: {source}')
+    license_root = tool_root / 'license-source'
+    target = license_root / 'refs' / 'MacNativeGames' / 'LICENSE'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    previous_root = linux.MAIN_ROOT
+    linux.MAIN_ROOT = license_root
+    try:
+        linux.collect_licenses(tool_root, sysroot)
+    finally:
+        linux.MAIN_ROOT = previous_root
+
+
 def assemble_bundle(tool_root: Path, stage: Path, astc_downloads: Path) -> None:
     bundle = stage / 'bundle'
     (bundle / 'bin').mkdir(parents=True)
@@ -362,7 +379,7 @@ def main() -> int:
     linux.build_sysroot(tool_root, sysroot, used)
     linux.build_python(tool_root, llvm, sysroot)
     compile_hostcheck(tool_root, llvm, sysroot)
-    linux.collect_licenses(tool_root, sysroot)
+    collect_linux_licenses(linux, tool_root, sysroot)
 
     copy_project(stage)
     (stage / 'VERSION').write_text(version + '\n', encoding='ascii')
