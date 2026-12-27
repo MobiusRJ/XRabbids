@@ -147,7 +147,8 @@
   ],
   "prepare": {
     "program": [
-      "XRabbids-RecompLauncher.cmd"
+      "XRabbids-RecompLauncher.cmd",
+      "XRabbids-RecompLauncher.sh"
     ],
     "args": [
       "--launcher-prepare",
@@ -193,7 +194,8 @@
   },
   "start": {
     "program": [
-      "XRabbids-RecompLauncher.cmd"
+      "XRabbids-RecompLauncher.cmd",
+      "XRabbids-RecompLauncher.sh"
     ]
   },
   "saves": [

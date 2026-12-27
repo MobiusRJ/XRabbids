@@ -33,7 +33,7 @@ TOP_FILES = (
     'VERSION', 'README.md', 'CHANGELOG.md', 'CREDITS.md', 'KNOWN_LIMITATIONS.md',
     'BASE_E_LICENCAS.md', 'LICENSE', 'TOTK-0.5.2-LICENSE.txt', 'XC3-0.2.20-LICENSE.txt',
     'NXNative-LICENSE.txt', 'TOTK-THIRD-PARTY-NOTICES.md', 'ASTC-ENCODER-LICENSE.txt',
-    'run_game.py', 'preflight.py',
+    'run_game.py', 'preflight.py', 'recomplauncher.json',
 )
 
 
@@ -216,15 +216,25 @@ exec "$HERE/bundle/python/bin/python3" -m installer.gui "$@"
         '[Desktop Entry]\nType=Application\nName=XRabbids Installer\n'
         'Comment=Build XRabbids from the user-provided game files\n'
         'Exec=AppRun\nIcon=xrabbids\nCategories=Game;\nTerminal=false\n', encoding='utf-8')
-    from PIL import Image
-    icon = stage / 'xrabbids.png'
-    with Image.open(ROOT / 'assets' / 'xrabbids-identity-source.png') as source:
-        image = source.convert('RGBA')
-        image.thumbnail((256, 256), Image.Resampling.LANCZOS)
-        canvas = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
-        canvas.alpha_composite(image, ((256 - image.width) // 2, (256 - image.height) // 2))
-        canvas.save(icon)
+    # Reuse the already packaged project artwork. Keeping icon generation free of
+    # host-only Pillow dependencies makes the builder reproducible in CI.
+    (stage / 'xrabbids.png').symlink_to('assets/xrabbids-identity-source.png')
     (stage / '.DirIcon').symlink_to('xrabbids.png')
+    recomplauncher = '''#!/bin/sh
+set -eu
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ "${1-}" = "--launcher-prepare" ]; then
+    exec "$HERE/bundle/python/bin/python3" -m installer.recomplauncher "$@"
+fi
+if [ -x "$HERE/game/Jogar_XRabbids.sh" ]; then
+    exec "$HERE/game/Jogar_XRabbids.sh" "$@"
+fi
+printf '%s\\n' 'XRabbids is not prepared. Use RecompLauncher Easy Setup with your own game files.' >&2
+exit 2
+'''
+    launcher = stage / 'XRabbids-RecompLauncher.sh'
+    launcher.write_text(recomplauncher, encoding='utf-8')
+    launcher.chmod(0o755)
 
 
 def audit_glibc(stage: Path) -> None:
@@ -262,6 +272,22 @@ def verify_stage(stage: Path, tool_root: Path) -> None:
     forbidden = release.audit_files(files)
     if forbidden:
         raise RuntimeError('Public package audit failed:\n' + '\n'.join(forbidden))
+    launcher_manifest_path = stage / 'recomplauncher.json'
+    if not launcher_manifest_path.is_file():
+        raise RuntimeError('Linux package is missing its root RecompLauncher manifest')
+    launcher_manifest = json.loads(launcher_manifest_path.read_text(encoding='utf-8'))
+    for section in ('prepare', 'start'):
+        programs = launcher_manifest.get(section, {}).get('program', [])
+        if 'XRabbids-RecompLauncher.sh' not in programs:
+            raise RuntimeError(f'Linux RecompLauncher {section} program is missing')
+    recomplauncher_script = stage / 'XRabbids-RecompLauncher.sh'
+    if not recomplauncher_script.is_file() or not os.access(recomplauncher_script, os.X_OK):
+        raise RuntimeError('Linux RecompLauncher wrapper is missing or not executable')
+    launcher_probe = subprocess.run([str(recomplauncher_script), '--launcher-prepare', '--help'],
+                                    cwd=stage, capture_output=True, text=True, timeout=30)
+    if launcher_probe.returncode or '--base' not in launcher_probe.stdout:
+        raise RuntimeError('Linux RecompLauncher prepare wrapper did not reach its CLI:\n' +
+                           launcher_probe.stdout[-1500:] + launcher_probe.stderr[-1500:])
     manifest_path = stage / 'bundle-manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     actual = {p.relative_to(stage).as_posix(): sha256(p)
