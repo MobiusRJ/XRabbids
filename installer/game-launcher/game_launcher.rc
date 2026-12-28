@@ -15,11 +15,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "XRabbids contributors\0"
       VALUE "FileDescription", "XRabbids Game Launcher\0"
-      VALUE "FileVersion", "0.2.6\0"
+      VALUE "FileVersion", "0.2.5\0"
       VALUE "InternalName", "XRabbids\0"
       VALUE "OriginalFilename", "XRabbids.exe\0"
       VALUE "ProductName", "XRabbids\0"
-      VALUE "ProductVersion", "0.2.6\0"
+      VALUE "ProductVersion", "0.2.5\0"
       VALUE "GameVersion", "1.9.589692\0"
     END
   END
