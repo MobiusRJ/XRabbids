@@ -92,6 +92,9 @@ class Integration(unittest.TestCase):
             (release/'bundle/bin/xrabbids-game-launcher.exe').write_bytes(b'launcher')
             (release/'bundle/bin/astcenc-avx2.exe').write_bytes(b'astcenc fixture')
             (release/'run_game.py').write_text('synthetic launcher')
+            (release/'installer').mkdir()
+            (release/'installer/__init__.py').write_text('synthetic installer package')
+            (release/'installer/ini.py').write_text('synthetic ini helper')
             src=release/'source'; up=src/'totk-pc-recomp-0.5.1'
             licenses=['LICENSE','tools/vendor/ryujinx/LICENSE.txt','tools/xlate/LICENSE',
                       'runtime/third_party/imgui/LICENSE.txt','runtime/third_party/FidelityFX/LICENSE.txt',
@@ -143,6 +146,8 @@ class Integration(unittest.TestCase):
                 self.assertEqual((dest/'cache/pipeline-cache.bin').read_bytes(),b'old pipeline')
                 self.assertEqual(run_steps([SyntheticCompile(),SyntheticPrepare()],context()),'ok')
                 self.assertEqual((dest/'app/XRabbids.exe').read_bytes(),b'new synthetic executable')
+                self.assertEqual((dest/'installer/__init__.py').read_text(),'synthetic installer package')
+                self.assertEqual((dest/'installer/ini.py').read_text(),'synthetic ini helper')
                 for name,value in {'profile/save':b'save','app/totk.ini':b'config','mods/test/romfs/file':b'mod','dlc/content':b'dlc'}.items():
                     self.assertEqual((dest/name).read_bytes(),value)
                 # An absent managed DLL must cause Prepare to run, even on the same release.

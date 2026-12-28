@@ -349,7 +349,9 @@ class Prepare(Step):
         launcher_sources=([ROOT/'installer/game-launcher/game_launcher.c',
                           ROOT/'installer/game-launcher/game_launcher.rc',
                           ROOT/'installer/build_launcher.py',ROOT/'installer/local_icon.py',
-                          ROOT/'installer/game_import.py'] if WIN else [ROOT/'run_game.py',ROOT/'installer/xr_steps.py'])
+                          ROOT/'installer/game_import.py',ROOT/'installer/__init__.py',ROOT/'installer/ini.py']
+                         if WIN else [ROOT/'run_game.py',ROOT/'installer/xr_steps.py',
+                                      ROOT/'installer/__init__.py',ROOT/'installer/ini.py'])
         local_icon_hash=digest(game_icon) if valid_icon(game_icon) else 'project-fallback'
         prompt_tools=[shaders/'prepare_xrabbids_prompts.py',shaders/'prompt_typography_masks.py',
                       shaders/'snowdrop_prompt_assets.py',
@@ -415,6 +417,10 @@ class Prepare(Step):
                 source=ROOT/'bundle/bin'/name
                 if source.is_file():shutil.copy2(source,app(c)/name)
         shutil.copy2(ROOT/'run_game.py',stage/'run_game.py')
+        installer_pkg=stage/'installer'
+        installer_pkg.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(ROOT/'installer/__init__.py',installer_pkg/'__init__.py')
+        shutil.copy2(ROOT/'installer/ini.py',installer_pkg/'ini.py')
         files=[];managed={}
         def add(source,relative):
             target=c.dest/relative
