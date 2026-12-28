@@ -2,10 +2,10 @@
 
 This document prepares local files for a manual GitHub release. Archive generation never creates a release, commits, pushes, or uploads.
 
-1. Review the three Windows ZIPs, the two Linux archives, `SHA256SUMS-Release-v0.3.0.txt`, `SHA256SUMS-Release-v0.3.0-Linux.txt`, `README.md`, and `RELEASE_NOTES_v0.3.0.md` together.
-2. Attach `XRabbids-0.3.0-Package.zip` and `XRabbids-0.3.0-Windows-x64.zip` for Windows users. Windows-x64 is the portable RecompLauncher package: `recomplauncher.json` must be directly at ZIP root, and it must not contain the interactive Setup.exe.
-3. Attach `XRabbids-0.3.0-Linux-x86_64.AppImage` and `XRabbids-0.3.0-Linux-x86_64.tar.xz` as GitHub release assets only. Do not list or attach them to RecompLauncher. Label them experimental and state clearly that package checks passed in CI, while Linux/SteamOS/Steam Deck installation and gameplay have not been tested by the maintainer.
-4. Attach `XRabbids-0.3.0-Source.zip` as a source archive. To reproduce a Windows build workspace, extract Package first and overlay Source at the same directory root; Source intentionally omits the redistributable tool bundle.
+1. Review the three Windows ZIPs, the two Linux archives, `SHA256SUMS-Release-v0.2.5.txt`, `SHA256SUMS-Release-v0.2.5-Linux.txt`, `README.md`, and `RELEASE_NOTES_v0.2.5.md` together.
+2. Attach `XRabbids-0.2.5-Package.zip` and `XRabbids-0.2.5-Windows-x64.zip` for Windows users. Windows-x64 is the portable RecompLauncher package: `recomplauncher.json` must be directly at ZIP root, and it must not contain the interactive Setup.exe.
+3. Attach `XRabbids-0.2.5-Linux-x86_64.AppImage` and `XRabbids-0.2.5-Linux-x86_64.tar.xz` as GitHub release assets only after their 0.2.5 package check passes. Do not list or attach them to RecompLauncher. Label them experimental and state clearly that Linux/SteamOS/Steam Deck installation and gameplay have not been tested by the maintainer.
+4. Attach `XRabbids-0.2.5-Source.zip` as a source archive. To reproduce a Windows build workspace, extract Package first and overlay Source at the same directory root; Source intentionally omits the redistributable tool bundle.
 5. Attach both checksum files. The general list covers the three Windows ZIPs and the two Linux archives; the Linux-only list is also supplied for users downloading only Linux assets.
 6. Keep third-party licenses and notices. The XRabbids MIT license covers only original contributions with no other identified holder/license and grants no rights to the game or third-party material.
 7. Do not include ROMs, NSP/XCI, keys, saves, generated guest/shader data, Vulkan caches, extracted/derived SDF or DDS, or locally extracted game icons.

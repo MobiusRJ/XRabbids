@@ -1,4 +1,4 @@
-## XRabbids 0.3.0
+## XRabbids 0.2.5
 
 ### Highlights
 
@@ -9,11 +9,11 @@
 
 ### Linux package status
 
-Requirements: x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. The Linux package passed the applicable build and packaging checks in GitHub Actions. The maintainer has not tested installation with game files, Vulkan gameplay on Linux hardware, SteamOS, or Steam Deck. These downloads are experimental and are available **only on GitHub**. They are **not distributed through RecompLauncher**. Do not interpret the CI result as tested Linux or Steam Deck compatibility.
+Requirements: x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. The 0.2.5 Linux package CI check is pending. The maintainer has not tested installation with game files, Vulkan gameplay on Linux hardware, SteamOS, or Steam Deck. These downloads are experimental and are available **only on GitHub**. They are **not distributed through RecompLauncher**. Do not interpret a CI result as tested Linux or Steam Deck compatibility.
 
 ### Windows and RecompLauncher
 
-`XRabbids-0.3.0-Windows-x64.zip` is the Windows-only portable RecompLauncher package. It contains `recomplauncher.json` at its root and does not include the interactive setup executable. The separate Package ZIP contains the Windows installer.
+`XRabbids-0.2.5-Windows-x64.zip` is the Windows-only portable RecompLauncher package. It contains `recomplauncher.json` at its root and does not include the interactive setup executable. The separate Package ZIP contains the Windows installer.
 
 ### Known limitations
 

@@ -7,7 +7,7 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from installer import state, transaction, xr_steps
+from installer import ini, state, transaction, xr_steps
 from installer.runner import Context, run_steps
 
 
@@ -42,6 +42,29 @@ class SyntheticPrepare(xr_steps.Prepare):
 
 
 class Integration(unittest.TestCase):
+    def test_legacy_runner_performance_block_returns_to_runtime_defaults(self):
+        legacy = ('[display]\noutput_res = 3840x2160\n[input]\nprompts = playstation\n'
+                  '[performance]\ntex_memo = 0\npush_skip = 0\ndesc_template = 0\n'
+                  'tex_alias = 0\nsplit_draws = 32\n[frame rate]\nfps_limit = display\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'totk.ini'
+            path.write_text(legacy, encoding='utf-8')
+            ini.write(tmp, 'pt-BR')
+            result = path.read_text(encoding='utf-8')
+            self.assertIn('output_res = 3840x2160', result)
+            self.assertIn('prompts = playstation', result)
+            self.assertIn('fps_limit = display', result)
+            self.assertIn('lang = pt-BR', result)
+            for key in ('tex_memo', 'push_skip', 'desc_template', 'tex_alias', 'split_draws'):
+                self.assertNotRegex(result, rf'(?im)^\s*{key}\s*=')
+
+            edited = legacy.replace('split_draws = 32', 'split_draws = 48')
+            path.write_text(edited, encoding='utf-8')
+            ini.write(tmp, 'pt-BR')
+            result = path.read_text(encoding='utf-8')
+            self.assertIn('split_draws = 48', result)
+            self.assertIn('tex_memo = 0', result)
+
     def test_real_compile_plan_fingerprints_installer_scripts(self):
         class CompilePlanOnly(xr_steps.Compile):
             def current(self, ctx, record):

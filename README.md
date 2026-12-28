@@ -1,4 +1,4 @@
-# XRabbids 0.3.0
+# XRabbids 0.2.5
 
 XRabbids is an unofficial native recompilation of *Mario + Rabbids Kingdom Battle*, based on TOTK Recomp and Vulkan. It targets the original game version **1.9.589692**.
 
@@ -10,7 +10,7 @@ XRabbids is an unofficial native recompilation of *Mario + Rabbids Kingdom Battl
 
 ## For players
 
-On Windows, download and extract `XRabbids-0.3.0-Package.zip`, then run `XRabbids-0.3.0-Setup.exe`. Setup supports clean installs, updates, and repairs. For an encrypted NSP/XCI install, provide your base game, compatible update NSP, and your own keys. You can instead provide extracted ExeFS/RomFS folders. Four independent optional DLC inputs are available. Existing saves, settings, mods, translations, and unselected DLCs are preserved during updates and repairs.
+On Windows, download and extract `XRabbids-0.2.5-Package.zip`, then run `XRabbids-0.2.5-Setup.exe`. Setup supports clean installs, updates, and repairs. For an encrypted NSP/XCI install, provide your base game, compatible update NSP, and your own keys. You can instead provide extracted ExeFS/RomFS folders. Four independent optional DLC inputs are available. Existing saves, settings, mods, translations, and unselected DLCs are preserved during updates and repairs.
 
 ### Internal render resolution
 
@@ -26,7 +26,7 @@ Shader and pipeline preparation uses the runtime's persistent local caches. The 
 
 ### Experimental Linux x86-64 package
 
-The Linux AppImage and portable `.tar.xz` are available **only as GitHub release downloads**. They are **not offered through RecompLauncher**. Requirements: an x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. This is an experimental distribution: its build and package checks passed in GitHub Actions, but the maintainer has not tested installation with game files, Vulkan gameplay on a physical Linux system, SteamOS, or Steam Deck. Treat it as untested until a volunteer validates it on Linux. Use your own compatible game files; none are included.
+The Linux AppImage and portable `.tar.xz` are available **only as GitHub release downloads**. They are **not offered through RecompLauncher**. Requirements: an x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. This is an experimental distribution: the 0.2.5 package CI check is pending, and the maintainer has not tested installation with game files, Vulkan gameplay on a physical Linux system, SteamOS, or Steam Deck. Treat it as untested until a volunteer validates it on Linux. Use your own compatible game files; none are included.
 
 ## Known limitations
 
@@ -38,16 +38,16 @@ The Linux AppImage and portable `.tar.xz` are available **only as GitHub release
 
 ## RecompLauncher
 
-`XRabbids-0.3.0-Windows-x64.zip` is the **Windows-only** portable RecompLauncher package. It has `recomplauncher.json` at the archive root and does not include the interactive setup executable. Its manifest provides the base game and update inputs plus four independent optional DLC inputs. Linux packages are distributed only on GitHub and are not part of the RecompLauncher listing.
+`XRabbids-0.2.5-Windows-x64.zip` is the **Windows-only** portable RecompLauncher package. It has `recomplauncher.json` at the archive root and does not include the interactive setup executable. Its manifest provides the base game and update inputs plus four independent optional DLC inputs. Linux packages are distributed only on GitHub and are not part of the RecompLauncher listing.
 
 ## Release archives
 
-- **Package** — `XRabbids-0.3.0-Package.zip`: Windows setup and redistributable build/runtime dependencies. It excludes game data, keys, saves, caches, and locally derived game assets.
-- **Source** — `XRabbids-0.3.0-Source.zip`: source code, scripts, documentation, project artwork, and license notices. It omits executable dependency bundles. To prepare a build workspace, extract Package and overlay Source at the same directory root.
-- **Windows-x64** — `XRabbids-0.3.0-Windows-x64.zip`: portable Windows RecompLauncher package; no interactive setup executable.
-- **Linux x86-64** — `XRabbids-0.3.0-Linux-x86_64.AppImage` and `XRabbids-0.3.0-Linux-x86_64.tar.xz`: experimental GitHub-only downloads, not RecompLauncher packages and not validated on Linux/SteamOS by the maintainer.
-- **Checksums** — `SHA256SUMS-Release-v0.3.0.txt` covers the three Windows ZIPs and two Linux archives. `SHA256SUMS-Release-v0.3.0-Linux.txt` covers the Linux archives.
-- **Release notes** — `RELEASE_NOTES_v0.3.0.md` is ready to paste into GitHub.
+- **Package** — `XRabbids-0.2.5-Package.zip`: Windows setup and redistributable build/runtime dependencies. It excludes game data, keys, saves, caches, and locally derived game assets.
+- **Source** — `XRabbids-0.2.5-Source.zip`: source code, scripts, documentation, project artwork, and license notices. It omits executable dependency bundles. To prepare a build workspace, extract Package and overlay Source at the same directory root.
+- **Windows-x64** — `XRabbids-0.2.5-Windows-x64.zip`: portable Windows RecompLauncher package; no interactive setup executable.
+- **Linux x86-64** — `XRabbids-0.2.5-Linux-x86_64.AppImage` and `XRabbids-0.2.5-Linux-x86_64.tar.xz`: experimental GitHub-only downloads, not RecompLauncher packages and not validated on Linux/SteamOS by the maintainer.
+- **Checksums** — `SHA256SUMS-Release-v0.2.5.txt` covers the three Windows ZIPs and two Linux archives. `SHA256SUMS-Release-v0.2.5-Linux.txt` covers the Linux archives.
+- **Release notes** — `RELEASE_NOTES_v0.2.5.md` is ready to paste into GitHub.
 
 If extraction or conversion of the original game icon fails, the installer logs a warning, uses XRabbids fallback artwork, and continues. This improves installer behavior under Proton; it is not native Linux support.
 

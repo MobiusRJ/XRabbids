@@ -1,5 +1,6 @@
 """Start the locally built game using persistent caches and save backups."""
 import ctypes,datetime,hashlib,json,os,pathlib,shutil,subprocess,sys
+from installer.ini import strip_legacy_run_game_performance_defaults
 ROOT=pathlib.Path(__file__).resolve().parent
 def main():
     audio_trace='--audio-trace' in sys.argv[1:]
@@ -42,7 +43,15 @@ def main():
     if os.name=='nt':env.update({'DOTNET_ROOT':str(ROOT/'runtime/dotnet'),'DOTNET_ROOT_X64':str(ROOT/'runtime/dotnet'),'DOTNET_MULTILEVEL_LOOKUP':'0'})
     if audio_trace: env['TOTK_TRACE']='audio'
     ini=ROOT/'app/totk.ini'
-    if not ini.exists(): ini.write_text('[input]\nprompts = nintendo\n',encoding='ascii')
+    if ini.exists():
+        old_ini=ini.read_text(encoding='utf-8-sig')
+        new_ini=strip_legacy_run_game_performance_defaults(old_ini)
+        if new_ini!=old_ini:
+            tmp=ini.with_name('totk.ini.tmp')
+            tmp.write_text(new_ini,encoding='utf-8',newline='\n')
+            os.replace(tmp,ini)
+    else:
+        ini.write_text('[input]\nprompts = nintendo\n',encoding='ascii')
     with (ROOT/'game.log').open('w',encoding='utf-8') as log:
         game=ROOT/'app'/('XRabbids.exe' if os.name=='nt' else 'XRabbids')
         return subprocess.call([str(game),'--moria-visual','--exefs',cfg['exefs'],'--romfs',cfg['romfs_cache'],'--profile',str(profile)],cwd=ROOT/'app',env=env,stdout=log,stderr=subprocess.STDOUT)

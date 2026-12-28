@@ -539,8 +539,9 @@ class Prepare(Step):
         shaders=stage_cache/'shaders';shaders.mkdir(exist_ok=True)
         env={k:v for k,v in os.environ.items() if not k.startswith(('TOTK_','VK_LAYER_','VK_LOADER_','VK_VALIDATION_')) and k!='VK_INSTANCE_LAYERS'}
         translator=XLATE
+        # Leave TOTK_PREWARM_XLATE unset so the runtime uses its default: half the usable CPUs, capped at 16.
         env.update({'PATH':str(app(c))+os.pathsep+env.get('PATH',''), 'TOTK_GPU':'vulkan', 'TOTK_XLATE':str(translator), 'TOTK_XLATE_ID':(translator.parent/'totk_xlate.id').read_text().strip(),
-            'TOTK_SHADER_CACHE':str(shaders), 'TOTK_PIPELINE_CACHE':str(stage_cache/'pipeline-cache.bin'), 'TOTK_PREWARM_XLATE':'4'})
+            'TOTK_SHADER_CACHE':str(shaders), 'TOTK_PIPELINE_CACHE':str(stage_cache/'pipeline-cache.bin')})
         if WIN:env.update({'DOTNET_ROOT':str(ROOT/'bundle/dotnet'),'DOTNET_ROOT_X64':str(ROOT/'bundle/dotnet'),'DOTNET_MULTILEVEL_LOOKUP':'0'})
         run(c,self.id,[app(c)/GAME_EXE,'--prepare-shaders'],app(c),env)
         prepared=stage_cache/'shader-prepared.bin'

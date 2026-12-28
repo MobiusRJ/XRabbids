@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.2.5
 
 - Corrected the excessive color saturation seen in non-playable story scenes at 4K; the affected scene output now uses the corrected color path.
 - Shader and pipeline preparation uses local persistent caches. The release does not include prebuilt game shader or Vulkan pipeline caches, so first-use stalls may still occur; no general clean-install performance gain is claimed.
