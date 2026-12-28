@@ -26,7 +26,7 @@ Shader and pipeline preparation uses the runtime's persistent local caches. The 
 
 ### Experimental Linux x86-64 package
 
-The Linux AppImage and portable `.tar.xz` are available **only as GitHub release downloads**. They are **not offered through RecompLauncher**. Requirements: an x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. This is an experimental distribution: the 0.2.5 package CI check is pending, and the maintainer has not tested installation with game files, Vulkan gameplay on a physical Linux system, SteamOS, or Steam Deck. Treat it as untested until a volunteer validates it on Linux. Use your own compatible game files; none are included.
+The Linux AppImage and portable `.tar.xz` are available **only as GitHub release downloads**. They are **not offered through RecompLauncher**. Requirements: an x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. The 0.2.5 package build and CI checks passed, but this is still an experimental, untested distribution: the maintainer has not tested installation with game files, Vulkan gameplay on a physical Linux system, SteamOS, or Steam Deck. A CI result does not establish Linux gameplay or Steam Deck compatibility. Use your own compatible game files; none are included.
 
 ## Known limitations
 

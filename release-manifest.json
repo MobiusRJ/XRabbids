@@ -2,13 +2,13 @@
   "format": 1,
   "product": "XRabbids",
   "release_version": "0.2.5",
-  "release_status": "candidate-awaiting-final-package",
+  "release_status": "prepared-for-manual-publication",
   "release_base": "0.2.1",
   "validation_basis": "beta2-test-install",
   "release_scope": [
     "4K non-playable story-scene color correction",
     "native Snowdrop resolution through 4K and guest scene size in performance overlay",
-    "experimental Linux x86-64 distribution; package checks pending, gameplay untested"
+    "experimental Linux x86-64 distribution; CI checked, maintainer gameplay untested"
   ],
   "project_license": "MIT",
   "project_license_scope": "original XRabbids contributions only when no other rights holder or license is identified; no rights to the game or third-party material",
@@ -16,7 +16,7 @@
   "original_game_version": "1.9.589692",
   "platform": "Windows x86-64",
   "setup_executable": "XRabbids-0.2.5-Setup.exe",
-  "setup_sha256": "95D9D4E3C157C7B8FE4989DCEA2408F9EB901CAA3A3BD61C0A8CF4F068052BFD",
+  "setup_sha256": "95d9d4e3c157c7b8fe4989dcea2408f9eb901caa3a3bd61c0a8cf4f068052bfd",
   "graphics_defaults": {
     "TOTK_XR_VOLUME_CPU_DELTA": "1",
     "TOTK_VK_NO_HOST_IMPORT": "1"
@@ -38,10 +38,14 @@
     "linux_package_available_via_recomplauncher": false
   },
   "linux_distribution": {
-    "status": "0.2.5 CI package rebuild pending",
-    "tested_on_steamos_or_steam_deck": false,
+    "channel": "GitHub release assets only",
     "tested_on_linux": false,
-    "channel": "GitHub release assets only"
+    "tested_on_steamos_or_steam_deck": false,
+    "artifacts": [
+      "XRabbids-0.2.5-Linux-x86_64.AppImage",
+      "XRabbids-0.2.5-Linux-x86_64.tar.xz"
+    ],
+    "checksums_file": "SHA256SUMS-Release-v0.2.5-Linux.txt"
   },
   "public_game_art_included": false
 }

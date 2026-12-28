@@ -9,7 +9,7 @@
 
 ### Linux package status
 
-Requirements: x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. The 0.2.5 Linux package CI check is pending. The maintainer has not tested installation with game files, Vulkan gameplay on Linux hardware, SteamOS, or Steam Deck. These downloads are experimental and are available **only on GitHub**. They are **not distributed through RecompLauncher**. Do not interpret a CI result as tested Linux or Steam Deck compatibility.
+Requirements: x86-64-v3 CPU, Vulkan 1.3, and Linux kernel 6.7 or later. The 0.2.5 package build and CI checks passed. The maintainer has not tested installation with game files, Vulkan gameplay on Linux hardware, SteamOS, or Steam Deck. These downloads are experimental and are available **only on GitHub**. They are **not distributed through RecompLauncher**. A passing CI run does not establish Linux gameplay or Steam Deck compatibility.
 
 ### Windows and RecompLauncher
 
