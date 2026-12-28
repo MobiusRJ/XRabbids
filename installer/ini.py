@@ -38,6 +38,37 @@ LEGACY_RUN_GAME_PERFORMANCE_DEFAULTS = {
     'tex_alias': '0',
     'split_draws': '32',
 }
+XR_GAME_PERFORMANCE_DEFAULTS = {
+    'tex_memo': '1', 'push_skip': '1', 'desc_template': '1',
+    'tex_alias': '1', 'split_draws': '64',
+}
+XR_GAME_DEFAULT_INI = ('[input]\nprompts = nintendo\n\n[performance]\n'
+    + ''.join(f'{key} = {value}\n' for key, value in XR_GAME_PERFORMANCE_DEFAULTS.items())
+    + '\n[frame rate]\nfps_limit = display\n')
+
+
+def xr_game_ini(text):
+    """Add the XRabbids defaults without replacing player settings.
+
+    The complete old runner block is identifiable as generated configuration;
+    edited or partial blocks retain their values.
+    """
+    if not text.strip():
+        return XR_GAME_DEFAULT_INI
+    text = strip_legacy_run_game_performance_defaults(text)
+    present = set()
+    for line in text.splitlines():
+        if line.lstrip().startswith(('#', ';')):
+            continue
+        match = ACTIVE_ASSIGNMENT.match(line)
+        if match:
+            present.add(match.group(1).lower())
+    missing = [(key, value) for key, value in XR_GAME_PERFORMANCE_DEFAULTS.items() if key not in present]
+    if not missing:
+        return text
+    if text and not text.endswith('\n'):
+        text += '\n'
+    return text + '\n[performance]\n' + ''.join(f'{key} = {value}\n' for key, value in missing)
 
 
 def strip_legacy_run_game_performance_defaults(text):

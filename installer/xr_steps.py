@@ -4,6 +4,7 @@ from .runner import InstallError, Step
 from .transaction import recover, replace_files
 from .build_launcher import build as build_game_launcher
 from .local_icon import upgrade_legacy_icon, valid_icon
+from .ini import xr_game_ini
 from .game_import import (extract_control_icon, find_extracted_dlc_folders, import_base_update,
                           import_dlcs, import_extracted_dlc_inputs, import_extracted_dlcs)
 ROOT=pathlib.Path(__file__).resolve().parent.parent
@@ -368,12 +369,13 @@ class Prepare(Step):
                 if any(tuple(parts[-len(suffix):])==suffix and ('romfs' in parts or 'romfslite' in parts)
                        for suffix in suffixes):
                     mods_inputs.append(p)
-        ini_file=app(c)/'totk.ini'
-        if ini_file.is_file():mods_inputs.append(ini_file)
+        ini_file=c.dest/'app/totk.ini'
+        ini_text=ini_file.read_text(encoding='utf-8-sig') if ini_file.is_file() else ''
+        ini_sha=hashlib.sha256(xr_game_ini(ini_text).encode('utf-8')).hexdigest()
         return fingerprint('prepare-v8-local-snowdrop-prompts',c.shader_key,c.keys['compile'],digest(ROOT/'installer/xr_steps.py'),
                            digest(ROOT/'run_game.py'),
                             digest(launcher) if launcher and launcher.is_file() else 'native-launcher-script',
-                           tracked_files(ROOT,launcher_sources),tracked_files(c.dest,mods_inputs),
+                           tracked_files(ROOT,launcher_sources),tracked_files(c.dest,mods_inputs),ini_sha,
                            tracked_files(ROOT,prompt_tools),digest(prompt_encoder) if prompt_encoder.is_file() else 'missing-astcenc',
                            local_icon_hash,manifest)
 
@@ -386,6 +388,7 @@ class Prepare(Step):
                 and digest(prepared)==r.get('prepared_sha256') and digest(pack)==r.get('pack_sha256'))
     def current(self,c,r):
         if c.will_run('compile'):return False
+        if not (c.dest/'app/totk.ini').is_file():return False
         managed=r.get('managed_sha256')
         if not isinstance(managed,dict) or not managed:return False
         for name,expected in managed.items():
@@ -421,6 +424,14 @@ class Prepare(Step):
         installer_pkg.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/'installer/__init__.py',installer_pkg/'__init__.py')
         shutil.copy2(ROOT/'installer/ini.py',installer_pkg/'ini.py')
+        ini_file=c.dest/'app/totk.ini'
+        original_ini=ini_file.read_text(encoding='utf-8-sig') if ini_file.is_file() else ''
+        normalized_ini=xr_game_ini(original_ini)
+        prompt_ini=ini_file
+        if not ini_file.is_file() or normalized_ini!=original_ini:
+            prompt_ini=stage/'app/totk.ini'
+            prompt_ini.parent.mkdir(parents=True,exist_ok=True)
+            prompt_ini.write_text(normalized_ini,encoding='utf-8',newline='\n')
         files=[];managed={}
         def add(source,relative):
             target=c.dest/relative
@@ -443,7 +454,7 @@ class Prepare(Step):
         if not prompt_encoder.is_file():raise ValueError('ARM astcenc is missing; prompt overlays were not prepared.')
         prompt_cmd=[PYTHON,ROOT/'reference-tools/prepare_xrabbids_prompts.py',
                     '--romfs',cache(c),'--out',prompt_root,'--astcenc',prompt_encoder,
-                    '--mods',c.dest/'mods','--ini',app(c)/'totk.ini','--work',prompt_work]
+                    '--mods',c.dest/'mods','--ini',prompt_ini,'--work',prompt_work]
         try:
             run(c,self.id,prompt_cmd,ROOT,dict(os.environ,PATH=str(PYTHON.parent)+os.pathsep+os.environ.get('PATH','')))
             prompt_summary=json.loads((prompt_work/'prepare-result.json').read_text(encoding='utf-8'))

@@ -65,6 +65,14 @@ class Integration(unittest.TestCase):
             self.assertIn('split_draws = 48', result)
             self.assertIn('tex_memo = 0', result)
 
+            xr_result = ini.xr_game_ini(legacy)
+            self.assertIn('output_res = 3840x2160', xr_result)
+            self.assertIn('prompts = playstation', xr_result)
+            for key, value in ini.XR_GAME_PERFORMANCE_DEFAULTS.items():
+                self.assertIn(f'{key} = {value}', xr_result)
+            self.assertIn('split_draws = 48', ini.xr_game_ini(edited))
+            self.assertIn('tex_memo = 0', ini.xr_game_ini(edited))
+
     def test_real_compile_plan_fingerprints_installer_scripts(self):
         class CompilePlanOnly(xr_steps.Compile):
             def current(self, ctx, record):
@@ -103,7 +111,9 @@ class Integration(unittest.TestCase):
                 p=up/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('license')
             for name in ('TOTK-0.5.2-LICENSE.txt','NXNative-LICENSE.txt'):(release/name).write_text('license')
             for name,value in {'app/XRabbids.exe':b'old executable','app/romfs-index.bin':b'old index',
-                               'profile/save':b'save','app/totk.ini':b'config','mods/test/romfs/file':b'mod',
+                               'profile/save':b'save',
+                               'app/totk.ini':b'[display]\noutput_res = 3840x2160\n[input]\nprompts = playstation\n',
+                               'mods/test/romfs/file':b'mod',
                                'dlc/content':b'dlc','cache/pipeline-cache.bin':b'old pipeline'}.items():
                 p=dest/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(value)
             (dest/'work').mkdir(); (dest/'romfs-cache').mkdir()
@@ -148,8 +158,13 @@ class Integration(unittest.TestCase):
                 self.assertEqual((dest/'app/XRabbids.exe').read_bytes(),b'new synthetic executable')
                 self.assertEqual((dest/'installer/__init__.py').read_text(),'synthetic installer package')
                 self.assertEqual((dest/'installer/ini.py').read_text(),'synthetic ini helper')
-                for name,value in {'profile/save':b'save','app/totk.ini':b'config','mods/test/romfs/file':b'mod','dlc/content':b'dlc'}.items():
+                for name,value in {'profile/save':b'save','mods/test/romfs/file':b'mod','dlc/content':b'dlc'}.items():
                     self.assertEqual((dest/name).read_bytes(),value)
+                updated_ini=(dest/'app/totk.ini').read_text(encoding='utf-8')
+                self.assertIn('output_res = 3840x2160',updated_ini)
+                self.assertIn('prompts = playstation',updated_ini)
+                for key,value in ini.XR_GAME_PERFORMANCE_DEFAULTS.items():
+                    self.assertIn(f'{key} = {value}',updated_ini)
                 # An absent managed DLL must cause Prepare to run, even on the same release.
                 (dest/'app/SDL3.dll').unlink()
                 previous_calls = len(prepare_calls)
@@ -167,6 +182,9 @@ class Integration(unittest.TestCase):
                 self.assertEqual(run_steps([RuntimeUpdate(),SyntheticPrepare()],context()),'ok')
                 self.assertEqual(len(prepare_calls), previous_calls)
                 self.assertEqual((dest/'cache/pipeline-cache.bin').stat().st_mtime_ns,before)
+                (dest/'app/totk.ini').unlink()
+                self.assertEqual(run_steps([RuntimeUpdate(),SyntheticPrepare()],context()),'ok')
+                self.assertEqual((dest/'app/totk.ini').read_text(encoding='utf-8'),ini.XR_GAME_DEFAULT_INI)
 
 
 if __name__=='__main__': unittest.main()
