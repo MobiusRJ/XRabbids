@@ -12,6 +12,13 @@ SITES={
 LONGJMP=0x7004fa7c64
 SETJMP=0x7004fa7ca4
 
+def native_object_header_valid(header, windows=None):
+    """Check the object header for the host ABI used by the native overlay."""
+    if windows is None:windows=os.name=='nt'
+    if windows:
+        return header[:2]==b'\x64\x86' or (header[:4]==b'\x00\x00\xff\xff' and header[6:8]==b'\x64\x86')
+    return len(header)>=20 and header[:6]==b'\x7fELF\x02\x01' and header[18:20]==b'\x3e\x00' and header[16:18]==b'\x01\x00'
+
 def starts_from_table(p, name):
     text=p.read_text(encoding='utf-8'); match=re.search(rf'const uint64_t {name}_fn_addrs\[\]\s*=\s*\{{(.*?)\}};',text,re.S)
     if not match: raise ValueError('Tabela de funcoes ausente: '+name)
@@ -127,12 +134,8 @@ def prepare(exefs,gen,archive,out,cc,ar,env,jobs,units,original_key,say,target_f
         log=src.with_suffix('.log');p=subprocess.run(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',timeout=1800)
         log.write_text(subprocess.list2cmdline(cmd)+'\n'+p.stdout,encoding='utf-8')
         if p.returncode or not tmp.is_file():raise RuntimeError('Falha no overlay: '+log.name+'\n'+p.stdout[-4000:])
-        with tmp.open('rb') as f:h=f.read(8)
-        if os.name=='nt':
-            valid=h[:2]==b'\x64\x86' or (h[:4]==b'\x00\x00\xff\xff' and h[6:8]==b'\x64\x86')
-        else:
-            valid=h[:6]==b'\x7fELF\x02\x01' and h[18:20]==b'\x3e\x00' and h[16:18]==b'\x01\x00'
-        if not valid:raise RuntimeError('Objeto overlay nativo x86-64 inválido para a plataforma')
+        with tmp.open('rb') as f:h=f.read(20)
+        if not native_object_header_valid(h):raise RuntimeError('Objeto overlay nativo x86-64 inválido para a plataforma')
         tmp.replace(obj);return obj
     with ThreadPoolExecutor(max_workers=min(jobs,len(tasks))) as pool:objs=list(pool.map(compile_one,tasks))
     temp=dest/'libmoria_guest_jump.tmp.a';temp.unlink(missing_ok=True);shutil.copyfile(archive,temp)
